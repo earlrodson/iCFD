@@ -46,6 +46,7 @@ export function MobileNav() {
         {/* Profile — opens drawer */}
         <button
           onClick={openDrawer}
+          data-tour="menu-trigger-mobile"
           className="flex flex-col items-center gap-0.5 py-2 px-3 min-w-[52px] text-[var(--cfd-navy)] dark:text-muted-foreground"
           aria-label="Open menu"
         >

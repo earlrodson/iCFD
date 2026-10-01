@@ -41,6 +41,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "country-region-data": "^4.1.0",
+    "driver.js": "^1.8.0",
     "idb": "^8.0.3",
     "maplibre-gl": "^6.6.0",
     "minisearch": "^7.2.0",

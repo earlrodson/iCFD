@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "driver.js/dist/driver.css";
 @plugin "@tailwindcss/typography";
 
 /* ── Light mode design tokens ── */
@@ -309,4 +310,52 @@ html.text-large  { font-size: 18px; }
 
   /* Remove shadows everywhere */
   * { box-shadow: none !important; text-shadow: none !important; }
+}
+
+/* Onboarding tours (driver.js) — restyled to match app theme/dark mode
+   instead of the library's default black-and-white look. */
+.icfd-tour-popover.driver-popover {
+  background: var(--card);
+  color: var(--card-foreground);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.icfd-tour-popover .driver-popover-title {
+  color: var(--card-foreground);
+}
+.icfd-tour-popover .driver-popover-description {
+  color: var(--muted-foreground);
+}
+.icfd-tour-popover .driver-popover-progress-text {
+  color: var(--muted-foreground);
+}
+.icfd-tour-popover .driver-popover-footer button {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  text-shadow: none;
+  border: none;
+  border-radius: calc(var(--radius) - 0.25rem);
+}
+.icfd-tour-popover .driver-popover-footer button:hover {
+  background: var(--primary);
+  opacity: 0.9;
+}
+.icfd-tour-popover .driver-popover-footer .driver-popover-prev-btn {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.icfd-tour-popover .driver-popover-close-btn {
+  color: var(--muted-foreground);
+}
+.driver-popover-arrow-side-bottom.driver-popover-arrow {
+  border-bottom-color: var(--card);
+}
+.driver-popover-arrow-side-top.driver-popover-arrow {
+  border-top-color: var(--card);
+}
+.driver-popover-arrow-side-left.driver-popover-arrow {
+  border-left-color: var(--card);
+}
+.driver-popover-arrow-side-right.driver-popover-arrow {
+  border-right-color: var(--card);
 }

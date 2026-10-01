@@ -69,6 +69,7 @@ export function Header() {
             {/* Hamburger — desktop only (mobile uses bottom nav Menu tab) */}
             <button
               onClick={openDrawer}
+              data-tour="menu-trigger-desktop"
               className="hidden md:flex h-9 w-9 items-center justify-center rounded-xl bg-muted text-muted-foreground hover:text-foreground transition-colors"
               aria-label="Open menu"
             >

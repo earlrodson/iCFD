@@ -97,13 +97,18 @@ export default function PathsPage() {
         </div>
 
         <div className="mt-6 space-y-4">
-          {paths.map((path) => {
+          {paths.map((path, index) => {
             const Icon = iconMap[path.icon] ?? Star
             const { read, total } = getProgress(path)
             const pct = total > 0 ? Math.round((read / total) * 100) : 0
 
             return (
-              <Link key={path.slug} href={`/paths/${path.slug}`} className="block group">
+              <Link
+                key={path.slug}
+                href={`/paths/${path.slug}`}
+                className="block group"
+                data-tour={index === 0 ? 'first-path-card' : undefined}
+              >
                 <div className="rounded-2xl bg-card border border-border p-5 shadow-sm hover:shadow-md transition-shadow">
                   <div className="flex items-start gap-4">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">

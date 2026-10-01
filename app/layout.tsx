@@ -8,6 +8,7 @@ import { OfflineBanner } from '@/components/ui/OfflineBanner'
 import { NavigationProgress } from '@/components/ui/NavigationProgress'
 import { SyncManager } from '@/components/SyncManager'
 import { PageTracker } from '@/components/analytics/PageTracker'
+import { OnboardingTours } from '@/components/onboarding/OnboardingTours'
 import { APP_CONFIG } from '@/lib/config'
 
 const SITE_TITLE = 'iCFD'
@@ -94,6 +95,7 @@ export default function RootLayout({
             unconditional pb-24 convention every page already used. */}
         <main className="flex-1 pb-24">{children}</main>
         <MobileNav />
+        <OnboardingTours />
       </body>
     </html>
   )

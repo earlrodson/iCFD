@@ -119,6 +119,7 @@ export function AppDrawer({ open, onClose }: AppDrawerProps) {
             <Link
               href="/account"
               onClick={onClose}
+              data-tour="signin-link"
               className="flex items-center gap-3 rounded-2xl hover:bg-white/10 px-2 py-2 -mx-2 transition-colors"
             >
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15">
@@ -140,7 +141,7 @@ export function AppDrawer({ open, onClose }: AppDrawerProps) {
             </NavItem>
           )}
           {user && (
-            <NavItem href="/paths" icon={<Ladder weight="light" size={20} />} onClick={onClose}>
+            <NavItem href="/paths" icon={<Ladder weight="light" size={20} />} onClick={onClose} tourId="paths-link">
               Learning Paths
             </NavItem>
           )}
@@ -184,18 +185,20 @@ export function AppDrawer({ open, onClose }: AppDrawerProps) {
 }
 
 function NavItem({
-  href, icon, badge, onClick, children,
+  href, icon, badge, onClick, children, tourId,
 }: {
   href: string
   icon: React.ReactNode
   badge?: string
   onClick: () => void
   children: React.ReactNode
+  tourId?: string
 }) {
   return (
     <Link
       href={href}
       onClick={onClick}
+      data-tour={tourId}
       className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-white hover:bg-white/10 transition-colors"
     >
       <span className="text-white/70">{icon}</span>
