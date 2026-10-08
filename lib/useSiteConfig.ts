@@ -37,5 +37,7 @@ export function useSiteConfig() {
     // Absent row (not-yet-migrated DBs) defaults to shown, same as the
     // migration's own default value.
     showRecommended: config['home_show_recommended'] !== 'false',
+    googleLoginEnabled: config['google_login_enabled'] !== 'false',
+    appleLoginEnabled: config['apple_login_enabled'] !== 'false',
   }
 }

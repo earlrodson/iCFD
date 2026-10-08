@@ -68,7 +68,7 @@ export default function AccountPage() {
   const [certTemplates, setCertTemplates] = useState<Record<string, CertificateTemplate>>({})
   const [viewingCertKey, setViewingCertKey] = useState<string | null>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
-  const { certificateNationalPresident, certificateNationalSpiritualAdviser } = useSiteConfig()
+  const { certificateNationalPresident, certificateNationalSpiritualAdviser, googleLoginEnabled, appleLoginEnabled } = useSiteConfig()
 
   const { favoriteIds } = useFavoritesStore()
   const { notes } = useNotesStore()
@@ -323,32 +323,40 @@ export default function AccountPage() {
         </div>
 
         {/* OAuth */}
-        <div className="space-y-2 mb-5">
-          <button
-            onClick={signInWithGoogle}
-            className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors shadow-sm"
-          >
-            <GoogleLogo weight="bold" size={18} />
-            Continue with Google
-          </button>
-          <button
-            onClick={signInWithApple}
-            className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors shadow-sm"
-          >
-            <AppleLogo weight="fill" size={18} />
-            Continue with Apple
-          </button>
-        </div>
+        {(googleLoginEnabled || appleLoginEnabled) && (
+          <div className="space-y-2 mb-5">
+            {googleLoginEnabled && (
+              <button
+                onClick={signInWithGoogle}
+                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors shadow-sm"
+              >
+                <GoogleLogo weight="bold" size={18} />
+                Continue with Google
+              </button>
+            )}
+            {appleLoginEnabled && (
+              <button
+                onClick={signInWithApple}
+                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors shadow-sm"
+              >
+                <AppleLogo weight="fill" size={18} />
+                Continue with Apple
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Divider */}
-        <div className="relative mb-5">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-border" />
+        {(googleLoginEnabled || appleLoginEnabled) && (
+          <div className="relative mb-5">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-border" />
+            </div>
+            <div className="relative flex justify-center">
+              <span className="bg-background px-3 text-xs text-muted-foreground">or</span>
+            </div>
           </div>
-          <div className="relative flex justify-center">
-            <span className="bg-background px-3 text-xs text-muted-foreground">or</span>
-          </div>
-        </div>
+        )}
 
         {/* Reset password */}
         {mode === 'reset' ? (
