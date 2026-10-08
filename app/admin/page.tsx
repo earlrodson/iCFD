@@ -23,6 +23,31 @@ interface AdminRow {
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
+function isBooleanValue(value: string) {
+  return value === 'true' || value === 'false'
+}
+
+function BoolToggle({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  const checked = value === 'true'
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(checked ? 'false' : 'true')}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+        checked ? 'bg-primary' : 'bg-muted'
+      }`}
+    >
+      <span
+        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+          checked ? 'translate-x-6' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  )
+}
+
 export default function AdminPage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
 
@@ -129,12 +154,19 @@ export default function AdminPage() {
                     <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">unsaved</span>
                   )}
                 </div>
-                <input
-                  type="text"
-                  value={edits[row.key] ?? row.value}
-                  onChange={(e) => setEdits((p) => ({ ...p, [row.key]: e.target.value }))}
-                  className="w-full rounded-xl border border-border bg-muted px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                />
+                {isBooleanValue(row.value) ? (
+                  <BoolToggle
+                    value={edits[row.key] ?? row.value}
+                    onChange={(next) => setEdits((p) => ({ ...p, [row.key]: next }))}
+                  />
+                ) : (
+                  <input
+                    type="text"
+                    value={edits[row.key] ?? row.value}
+                    onChange={(e) => setEdits((p) => ({ ...p, [row.key]: e.target.value }))}
+                    className="w-full rounded-xl border border-border bg-muted px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                )}
                 <p className="text-right text-[10px] text-muted-foreground">
                   Last updated: {new Date(row.updated_at).toLocaleString()}
                 </p>
