@@ -18,6 +18,7 @@ const ADMIN_TABS = [
   { label: 'Paths',        href: '/admin/paths',         roles: ['admin'] },
   { label: 'Quiz',         href: '/admin/quiz',          roles: ['admin', 'editor'] },
   { label: 'Presentations', href: '/admin/presentations', roles: ['admin', 'presenter'] },
+  { label: 'Pres. Templates', href: '/admin/presentation-templates', roles: ['admin', 'presenter'] },
   { label: 'Certificates', href: '/admin/certificates',  roles: ['admin'] },
   { label: 'References',   href: '/admin/references',    roles: ['admin'] },
   { label: 'Glossary',      href: '/admin/glossary',       roles: ['admin'] },

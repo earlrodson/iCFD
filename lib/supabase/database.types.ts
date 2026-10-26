@@ -661,26 +661,56 @@ export type Database = {
         }
         Relationships: []
       }
+      presentation_templates: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          default_style: Json
+          id: string
+          layout: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          default_style?: Json
+          id?: string
+          layout: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          default_style?: Json
+          id?: string
+          layout?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       presentations: {
         Row: {
           created_at: string
           last_updated: string
+          pages: Json
           published: boolean
-          slides: Json
           topic_id: string
         }
         Insert: {
           created_at?: string
           last_updated?: string
+          pages: Json
           published?: boolean
-          slides: Json
           topic_id: string
         }
         Update: {
           created_at?: string
           last_updated?: string
+          pages?: Json
           published?: boolean
-          slides?: Json
           topic_id?: string
         }
         Relationships: []

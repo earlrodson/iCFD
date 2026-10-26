@@ -18,17 +18,20 @@ if (!inputPath) {
   process.exit(1)
 }
 
-type Slide = { heading: string; bullets: string[] }
-type Presentation = { topic_id: string; slides: Slide[] }
+type Page = { template_id: string; content: Record<string, unknown>; notes?: string; style?: Record<string, unknown>; transition?: string }
+type Presentation = { topic_id: string; pages: Page[] }
 
 const presentation = JSON.parse(readFileSync(inputPath, 'utf8')) as Presentation
 if (!presentation.topic_id) throw new Error(`${inputPath} has no topic_id`)
-if (!Array.isArray(presentation.slides) || presentation.slides.length === 0) {
-  throw new Error(`${inputPath} has no non-empty slides array`)
+if (!Array.isArray(presentation.pages) || presentation.pages.length === 0) {
+  throw new Error(`${inputPath} has no non-empty pages array`)
+}
+if (presentation.pages.some((p) => !p.template_id)) {
+  throw new Error(`${inputPath} has a page with no template_id`)
 }
 
 const supabase = getSupabaseAdmin()
-console.log(`\nImporting presentation: ${presentation.topic_id} (${presentation.slides.length} slides)${dryRun ? ' (dry run)' : ''}\n`)
+console.log(`\nImporting presentation: ${presentation.topic_id} (${presentation.pages.length} pages)${dryRun ? ' (dry run)' : ''}\n`)
 
 const { data: existing } = await supabase.from('presentations').select('topic_id')
   .eq('topic_id', presentation.topic_id).maybeSingle()
@@ -38,7 +41,7 @@ if (dryRun) {
 } else {
   const { error } = await supabase.from('presentations').upsert({
     topic_id: presentation.topic_id,
-    slides: presentation.slides,
+    pages: presentation.pages,
     published: false,
   })
   if (error) throw new Error(`upsert presentations failed for ${presentation.topic_id}: ${error.message}`)

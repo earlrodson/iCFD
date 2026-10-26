@@ -84,7 +84,14 @@ async function callModel(prompt: string): Promise<unknown> {
   return extractJson(full)
 }
 
-type Slide = { heading: string; bullets: string[] }
+type SlideContent = { heading: string; bullets: string[] }
+type Page = { template_id: string; content: SlideContent }
+
+// Matches the "Title + Bullets" row seeded by
+// supabase/migrations/20261025213000_presentation_templates.sql. Generation always targets
+// this one layout — the model never chooses a template (see docs/specifications/
+// presentation-template-builder.md's logged open decision on generation + template choice).
+const DEFAULT_TEMPLATE_ID = '00000000-0000-4000-8000-000000000001'
 
 console.log(`\nGenerating presentation for topic: "${topicId}"\n`)
 
@@ -120,22 +127,27 @@ Task: Generate a slide deck of 6-10 slides covering the source material, suitabl
 
 {"slides": [ {"heading": "...", "bullets": ["...", "...", "..."]}, ... ]}
 
+(Each entry here is this deck's slide content only — layout/template assignment happens outside
+generation, not part of your output.)
+
 Each slide needs a short heading (under 8 words) and 2-5 concise bullets (each under 20 words, no full paragraphs — this is a presentation, not an essay). The first slide should introduce the question/topic; the last slide should be a concise summary or key takeaway. Order slides so the deck builds logically.${note ? `\n\nAdditional correction from a previous review: ${note}` : ''} Output ONLY the raw JSON object, no markdown fences, no commentary.`
 }
 
 console.log(`[Generate] slide deck, lang "${lang}" (${MODEL}, local)...`)
 
-const result = await callModel(buildPrompt()) as { slides: Slide[] }
+const result = await callModel(buildPrompt()) as { slides: SlideContent[] }
 const slides = result.slides
 if (!Array.isArray(slides) || slides.length === 0) {
   throw new Error(`Model did not return a non-empty "slides" array:\n${JSON.stringify(result).slice(0, 500)}`)
 }
 
-console.log(`  Generated ${slides.length} slides`)
+const pages: Page[] = slides.map((content) => ({ template_id: DEFAULT_TEMPLATE_ID, content }))
+
+console.log(`  Generated ${pages.length} pages`)
 
 const outDir = join(ROOT, 'content', 'presentations', 'generated')
 mkdirSync(outDir, { recursive: true })
 const outPath = join(outDir, `${topicId}.json`)
-writeFileSync(outPath, JSON.stringify({ topic_id: topicId, slides }, null, 2))
+writeFileSync(outPath, JSON.stringify({ topic_id: topicId, pages }, null, 2))
 
 console.log(`\n✓ Wrote ${outPath}`)

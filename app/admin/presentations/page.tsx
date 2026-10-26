@@ -8,6 +8,10 @@ import {
 } from '@phosphor-icons/react'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
+import StylePanel from '@/components/presentations/StylePanel'
+import {
+  DEFAULT_TEMPLATE_ID, TRANSITIONS, type Page, type PresentationTemplate, type Transition,
+} from '@/lib/presentations/types'
 
 interface TopicOption {
   id: string
@@ -15,14 +19,9 @@ interface TopicOption {
   category: string
 }
 
-interface Slide {
-  heading: string
-  bullets: string[]
-}
-
 interface PresentationRow {
   topic_id: string
-  slides: Slide[]
+  pages: Page[]
   published: boolean
   last_updated: string
 }
@@ -33,17 +32,20 @@ interface Overview {
   last_updated: string
 }
 
-const EMPTY_SLIDE: Slide = { heading: '', bullets: [''] }
+function emptyPage(templateId: string): Page {
+  return { template_id: templateId, content: { heading: '', bullets: [''] } }
+}
 
 export default function PresentationsAdminPage() {
   const [topics, setTopics] = useState<TopicOption[]>([])
   const [topicQuery, setTopicQuery] = useState('')
   const [selectedTopic, setSelectedTopic] = useState<TopicOption | null>(null)
   const [overview, setOverview] = useState<Overview[]>([])
+  const [templates, setTemplates] = useState<PresentationTemplate[]>([])
 
   const [presentation, setPresentation] = useState<PresentationRow | null>(null)
   const [loading, setLoading] = useState(false)
-  const [slides, setSlides] = useState<Slide[]>([])
+  const [pages, setPages] = useState<Page[]>([])
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -56,6 +58,7 @@ export default function PresentationsAdminPage() {
     supabase.from('topics').select('id, title, category').eq('lang', 'en').order('title')
       .then(({ data }) => setTopics((data ?? []) as TopicOption[]))
     loadOverview()
+    loadTemplates()
   }, [])
 
   async function loadOverview() {
@@ -63,6 +66,18 @@ export default function PresentationsAdminPage() {
     const data = await res.json()
     if (res.ok) setOverview(Array.isArray(data) ? data : [])
   }
+
+  async function loadTemplates() {
+    const res = await fetch('/api/admin/presentation_templates')
+    const data = await res.json()
+    if (res.ok) setTemplates(Array.isArray(data) ? data : [])
+  }
+
+  const templatesById = useMemo(() => {
+    const map: Record<string, PresentationTemplate> = {}
+    for (const t of templates) map[t.id] = t
+    return map
+  }, [templates])
 
   function flash(text: string) {
     setMsg(text)
@@ -91,36 +106,56 @@ export default function PresentationsAdminPage() {
     const res = await fetch(`/api/admin/presentations?topicId=${encodeURIComponent(t.id)}`)
     const data = await res.json()
     setPresentation(res.ok ? data : null)
-    setSlides(data?.slides ?? [])
+    setPages(data?.pages ?? [])
     setLoading(false)
   }
 
   function startEdit() {
-    setSlides(presentation?.slides ?? [{ ...EMPTY_SLIDE }])
+    setPages(presentation?.pages ?? [emptyPage(DEFAULT_TEMPLATE_ID)])
     setEditing(true)
     setError('')
   }
 
-  function validateSlides(s: Slide[]): string | null {
-    if (s.length === 0) return 'At least one slide is required.'
-    for (const slide of s) {
-      if (!slide.heading.trim()) return 'Every slide needs a heading.'
-      if (slide.bullets.length === 0 || slide.bullets.every((b) => !b.trim())) return 'Every slide needs at least one bullet.'
+  function validatePages(p: Page[]): string | null {
+    if (p.length === 0) return 'At least one page is required.'
+    for (const page of p) {
+      if (!page.template_id) return 'Every page needs a template.'
+      const layout = templatesById[page.template_id]?.layout
+      if (layout === 'title-bullets' || layout === undefined) {
+        if (!page.content.heading?.trim()) return 'Every page needs a heading.'
+        if (!page.content.bullets || page.content.bullets.every((b) => !b.trim())) return 'Every page needs at least one bullet.'
+      }
     }
     return null
   }
 
-  async function saveSlides() {
+  function cleanPages(p: Page[]): Page[] {
+    return p.map((page) => ({
+      ...page,
+      content: {
+        ...page.content,
+        heading: page.content.heading?.trim() || undefined,
+        bullets: page.content.bullets?.map((b) => b.trim()).filter(Boolean),
+        body: page.content.body?.trim() || undefined,
+        image_url: page.content.image_url?.trim() || undefined,
+        quote: page.content.quote?.trim() || undefined,
+        attribution: page.content.attribution?.trim() || undefined,
+      },
+      notes: page.notes?.trim() || undefined,
+    }))
+  }
+
+  async function savePages() {
     if (!selectedTopic) return
-    const cleaned = slides.map((s) => ({ heading: s.heading.trim(), bullets: s.bullets.map((b) => b.trim()).filter(Boolean) }))
-    const invalid = validateSlides(cleaned)
+    const cleaned = cleanPages(pages)
+    const invalid = validatePages(cleaned)
     if (invalid) { setError(invalid); return }
     setSaving(true); setError('')
     const method = presentation ? 'PATCH' : 'POST'
     const res = await fetch('/api/admin/presentations', {
       method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic_id: selectedTopic.id, slides: cleaned }),
+      body: JSON.stringify({ topic_id: selectedTopic.id, pages: cleaned }),
     })
     const data = await res.json()
     if (!res.ok) { setError(data.error); setSaving(false); return }
@@ -159,13 +194,13 @@ export default function PresentationsAdminPage() {
       setError('Invalid JSON.')
       return
     }
-    const s = (parsed as { slides?: unknown })?.slides ?? parsed
+    const p = (parsed as { pages?: unknown })?.pages ?? parsed
     setError('')
     setSaving(true)
     const res = await fetch('/api/admin/presentations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic_id: selectedTopic.id, slides: s }),
+      body: JSON.stringify({ topic_id: selectedTopic.id, pages: p }),
     })
     const data = await res.json()
     if (!res.ok) { setError(data.error); setSaving(false); return }
@@ -175,23 +210,30 @@ export default function PresentationsAdminPage() {
     flash('Presentation imported.')
   }
 
-  function updateSlide(i: number, patch: Partial<Slide>) {
-    setSlides((prev) => prev.map((s, si) => (si === i ? { ...s, ...patch } : s)))
+  function updatePage(i: number, patch: Partial<Page>) {
+    setPages((prev) => prev.map((p, pi) => (pi === i ? { ...p, ...patch } : p)))
   }
-  function updateBullet(si: number, bi: number, val: string) {
-    setSlides((prev) => prev.map((s, i) => (i === si ? { ...s, bullets: s.bullets.map((b, bii) => (bii === bi ? val : b)) } : s)))
+  function updateContent(i: number, patch: Partial<Page['content']>) {
+    setPages((prev) => prev.map((p, pi) => (pi === i ? { ...p, content: { ...p.content, ...patch } } : p)))
   }
-  function addBullet(si: number) {
-    setSlides((prev) => prev.map((s, i) => (i === si ? { ...s, bullets: [...s.bullets, ''] } : s)))
+  function updateBullet(pi: number, bi: number, val: string) {
+    setPages((prev) => prev.map((p, i) => (i === pi
+      ? { ...p, content: { ...p.content, bullets: (p.content.bullets ?? []).map((b, bii) => (bii === bi ? val : b)) } }
+      : p)))
   }
-  function removeBullet(si: number, bi: number) {
-    setSlides((prev) => prev.map((s, i) => (i === si ? { ...s, bullets: s.bullets.filter((_, bii) => bii !== bi) } : s)))
+  function addBullet(pi: number) {
+    setPages((prev) => prev.map((p, i) => (i === pi ? { ...p, content: { ...p.content, bullets: [...(p.content.bullets ?? []), ''] } } : p)))
   }
-  function addSlide() {
-    setSlides((prev) => [...prev, { ...EMPTY_SLIDE, bullets: [''] }])
+  function removeBullet(pi: number, bi: number) {
+    setPages((prev) => prev.map((p, i) => (i === pi
+      ? { ...p, content: { ...p.content, bullets: (p.content.bullets ?? []).filter((_, bii) => bii !== bi) } }
+      : p)))
   }
-  function removeSlide(si: number) {
-    setSlides((prev) => prev.filter((_, i) => i !== si))
+  function addPage() {
+    setPages((prev) => [...prev, emptyPage(templates[0]?.id ?? DEFAULT_TEMPLATE_ID)])
+  }
+  function removePage(pi: number) {
+    setPages((prev) => prev.filter((_, i) => i !== pi))
   }
 
   return (
@@ -327,7 +369,7 @@ export default function PresentationsAdminPage() {
                       value={importText}
                       onChange={(e) => setImportText(e.target.value)}
                       rows={6}
-                      placeholder='{"slides": [{"heading": "...", "bullets": ["...", "..."]}]}'
+                      placeholder='{"pages": [{"template_id": "...", "content": {"heading": "...", "bullets": ["...", "..."]}}]}'
                       className="field resize-y font-mono text-xs"
                     />
                     <div className="flex gap-2">
@@ -348,51 +390,128 @@ export default function PresentationsAdminPage() {
 
                 {editing ? (
                   <div className="space-y-3">
-                    {slides.map((slide, si) => (
-                      <div key={si} className="rounded-2xl border border-border bg-card p-4 space-y-2 shadow-sm">
-                        <div className="flex items-center gap-2">
-                          <span className="shrink-0 rounded-lg bg-primary/10 px-2 py-0.5 text-xs font-mono font-semibold text-primary">{si + 1}</span>
-                          <input
-                            value={slide.heading}
-                            onChange={(e) => updateSlide(si, { heading: e.target.value })}
-                            placeholder="Slide heading"
-                            className="field flex-1"
-                          />
-                          <button onClick={() => removeSlide(si)} className="icon-btn hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 shrink-0" title="Remove slide">
-                            <Trash weight="light" size={14} />
-                          </button>
-                        </div>
-                        <div className="space-y-1.5 pl-8">
-                          {slide.bullets.map((b, bi) => (
-                            <div key={bi} className="flex items-center gap-2">
+                    {pages.map((page, pi) => {
+                      const layout = templatesById[page.template_id]?.layout
+                      return (
+                        <div key={pi} className="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-sm">
+                          <div className="flex items-center gap-2">
+                            <span className="shrink-0 rounded-lg bg-primary/10 px-2 py-0.5 text-xs font-mono font-semibold text-primary">{pi + 1}</span>
+                            <select
+                              value={page.template_id}
+                              onChange={(e) => updatePage(pi, { template_id: e.target.value })}
+                              className="field flex-1"
+                            >
+                              {templates.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.layout})</option>)}
+                            </select>
+                            <select
+                              value={page.transition ?? 'none'}
+                              onChange={(e) => updatePage(pi, { transition: e.target.value as Transition })}
+                              className="field w-28 shrink-0 text-xs"
+                              title="Transition"
+                            >
+                              {TRANSITIONS.map((t) => <option key={t} value={t}>{t}</option>)}
+                            </select>
+                            <button onClick={() => removePage(pi)} className="icon-btn hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 shrink-0" title="Remove page">
+                              <Trash weight="light" size={14} />
+                            </button>
+                          </div>
+
+                          <div className="space-y-2 pl-8">
+                            {(layout === 'title-only' || layout === 'title-bullets' || layout === 'title-body' || layout === 'two-column' || layout === 'full-image' || layout === undefined) && (
                               <input
-                                value={b}
-                                onChange={(e) => updateBullet(si, bi, e.target.value)}
-                                placeholder={`Bullet ${bi + 1}`}
-                                className="field flex-1"
+                                value={page.content.heading ?? ''}
+                                onChange={(e) => updateContent(pi, { heading: e.target.value })}
+                                placeholder="Heading"
+                                className="field"
                               />
-                              {slide.bullets.length > 1 && (
-                                <button onClick={() => removeBullet(si, bi)} className="icon-btn hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 shrink-0" title="Remove bullet">
-                                  <X weight="light" size={14} />
+                            )}
+
+                            {(layout === 'title-bullets' || layout === 'two-column' || layout === undefined) && (
+                              <div className="space-y-1.5">
+                                {(page.content.bullets ?? ['']).map((b, bi) => (
+                                  <div key={bi} className="flex items-center gap-2">
+                                    <input
+                                      value={b}
+                                      onChange={(e) => updateBullet(pi, bi, e.target.value)}
+                                      placeholder={`Bullet ${bi + 1}`}
+                                      className="field flex-1"
+                                    />
+                                    {(page.content.bullets?.length ?? 0) > 1 && (
+                                      <button onClick={() => removeBullet(pi, bi)} className="icon-btn hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 shrink-0" title="Remove bullet">
+                                        <X weight="light" size={14} />
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                                <button onClick={() => addBullet(pi)} className="flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                                  <Plus weight="bold" size={12} /> Add bullet
                                 </button>
-                              )}
-                            </div>
-                          ))}
-                          <button onClick={() => addBullet(si)} className="flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-                            <Plus weight="bold" size={12} /> Add bullet
-                          </button>
+                              </div>
+                            )}
+
+                            {(layout === 'title-body' || layout === 'two-column') && (
+                              <textarea
+                                value={page.content.body ?? ''}
+                                onChange={(e) => updateContent(pi, { body: e.target.value })}
+                                placeholder="Body text"
+                                rows={3}
+                                className="field resize-y"
+                              />
+                            )}
+
+                            {layout === 'full-image' && (
+                              <input
+                                value={page.content.image_url ?? ''}
+                                onChange={(e) => updateContent(pi, { image_url: e.target.value })}
+                                placeholder="Image URL"
+                                className="field"
+                              />
+                            )}
+
+                            {layout === 'quote' && (
+                              <>
+                                <textarea
+                                  value={page.content.quote ?? ''}
+                                  onChange={(e) => updateContent(pi, { quote: e.target.value })}
+                                  placeholder="Quote"
+                                  rows={2}
+                                  className="field resize-y"
+                                />
+                                <input
+                                  value={page.content.attribution ?? ''}
+                                  onChange={(e) => updateContent(pi, { attribution: e.target.value })}
+                                  placeholder="Attribution"
+                                  className="field"
+                                />
+                              </>
+                            )}
+
+                            <textarea
+                              value={page.notes ?? ''}
+                              onChange={(e) => updatePage(pi, { notes: e.target.value })}
+                              placeholder="Speaker notes (never shown to the audience)"
+                              rows={2}
+                              className="field resize-y text-xs"
+                            />
+
+                            <StylePanel
+                              value={page.style ?? {}}
+                              inheritedFrom={templatesById[page.template_id]?.default_style}
+                              onChange={(s) => updatePage(pi, { style: Object.keys(s).length > 0 ? s : undefined })}
+                            />
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                     <button
-                      onClick={addSlide}
+                      onClick={addPage}
                       className="flex items-center gap-1.5 rounded-xl border border-dashed border-border px-4 py-2.5 text-sm font-medium text-muted-foreground hover:border-primary hover:text-primary transition-colors w-full justify-center"
                     >
-                      <Plus weight="bold" size={15} /> Add slide
+                      <Plus weight="bold" size={15} /> Add page
                     </button>
                     <div className="flex gap-2 pt-1">
                       <button
-                        onClick={saveSlides}
+                        onClick={savePages}
                         disabled={saving}
                         className="flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60 transition-colors"
                       >
@@ -406,15 +525,17 @@ export default function PresentationsAdminPage() {
                   </div>
                 ) : presentation ? (
                   <div className="space-y-2">
-                    {presentation.slides.map((slide, si) => (
-                      <div key={si} className="rounded-2xl border border-border bg-card p-4">
+                    {presentation.pages.map((page, pi) => (
+                      <div key={pi} className="rounded-2xl border border-border bg-card p-4">
                         <p className="text-sm font-semibold text-foreground flex items-center gap-2">
-                          <span className="shrink-0 rounded-lg bg-primary/10 px-2 py-0.5 text-xs font-mono font-semibold text-primary">{si + 1}</span>
-                          {slide.heading}
+                          <span className="shrink-0 rounded-lg bg-primary/10 px-2 py-0.5 text-xs font-mono font-semibold text-primary">{pi + 1}</span>
+                          {page.content.heading ?? templatesById[page.template_id]?.name ?? page.template_id}
                         </p>
-                        <ul className="mt-2 space-y-1 pl-8 text-sm text-muted-foreground list-disc">
-                          {slide.bullets.map((b, bi) => <li key={bi}>{b}</li>)}
-                        </ul>
+                        {page.content.bullets && page.content.bullets.length > 0 && (
+                          <ul className="mt-2 space-y-1 pl-8 text-sm text-muted-foreground list-disc">
+                            {page.content.bullets.map((b, bi) => <li key={bi}>{b}</li>)}
+                          </ul>
+                        )}
                       </div>
                     ))}
                   </div>

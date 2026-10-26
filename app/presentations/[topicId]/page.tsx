@@ -7,11 +7,7 @@ import { Lock, Spinner, Presentation } from '@phosphor-icons/react'
 import { getUser, onAuthStateChange, type User } from '@/lib/supabase/auth'
 import { createClient } from '@/lib/supabase/client'
 import SlideViewer from '@/components/presentations/SlideViewer'
-
-interface Slide {
-  heading: string
-  bullets: string[]
-}
+import type { Page, PresentationTemplate } from '@/lib/presentations/types'
 
 type Status = 'loading' | 'signed-out' | 'not-member' | 'not-found' | 'ok'
 
@@ -23,7 +19,8 @@ export default function PresentationPage() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [status, setStatus] = useState<Status>('loading')
   const [topicTitle, setTopicTitle] = useState('')
-  const [slides, setSlides] = useState<Slide[]>([])
+  const [pages, setPages] = useState<Page[]>([])
+  const [templates, setTemplates] = useState<Record<string, PresentationTemplate>>({})
 
   useEffect(() => {
     getUser().then((u) => setUser(u ?? null))
@@ -48,10 +45,17 @@ export default function PresentationPage() {
       if (!settings?.is_cfd_member || !adminRow) { setStatus('not-member'); return }
 
       // RLS enforces the same is_cfd_member-AND-admin gate a second time here.
-      const { data: presentation } = await supabase.from('presentations').select('slides').eq('topic_id', topicId).maybeSingle()
+      const { data: presentation } = await supabase.from('presentations').select('pages').eq('topic_id', topicId).maybeSingle()
       if (!presentation) { setStatus('not-found'); return }
 
-      setSlides(presentation.slides as unknown as Slide[])
+      const loadedPages = presentation.pages as unknown as Page[]
+      const templateIds = [...new Set(loadedPages.map((p) => p.template_id))]
+      const { data: templateRows } = await supabase.from('presentation_templates').select('*').in('id', templateIds)
+      const templateMap: Record<string, PresentationTemplate> = {}
+      for (const t of (templateRows ?? []) as unknown as PresentationTemplate[]) templateMap[t.id] = t
+
+      setPages(loadedPages)
+      setTemplates(templateMap)
       setStatus('ok')
     }
     load()
@@ -100,7 +104,7 @@ export default function PresentationPage() {
         <Presentation weight="light" size={20} className="text-muted-foreground shrink-0" />
         <h1 className="text-lg font-bold text-foreground truncate">{topicTitle}</h1>
       </div>
-      <SlideViewer slides={slides} />
+      <SlideViewer pages={pages} templates={templates} presenterMode />
     </div>
   )
 }

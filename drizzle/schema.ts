@@ -670,13 +670,32 @@ export const boardMembers = pgTable('board_members', {
 // ── Admin & moderation tables ─────────────────────────────────────────────────
 
 /**
- * Per-topic slide decks, generated offline and rendered dynamically by a
- * client-side viewer. Viewing is restricted to CFD members via RLS; writes
- * are restricted to admins/presenters via the admin API.
+ * Reusable presentation page layouts (heading+bullets, quote, full-image, etc.) with a default
+ * style. Admin/presenter authored and consumed only by the admin UI and the (admin-only)
+ * presentation viewer — never shown to a wider audience.
+ */
+export const presentationTemplates = pgTable('presentation_templates', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  name: text('name').notNull(),
+  layout: text('layout').notNull(),
+  default_style: jsonb('default_style').default({}).notNull(),
+  created_by: uuid('created_by'),
+  created_at: timestamp('created_at', { withTimezone: true })
+    .default(sql`now()`)
+    .notNull(),
+  updated_at: timestamp('updated_at', { withTimezone: true })
+    .default(sql`now()`)
+    .notNull(),
+})
+
+/**
+ * Per-topic presentations, built from pages that each pick a presentation_templates layout.
+ * Viewing is restricted to CFD member admins via RLS; writes are restricted to
+ * admins/presenters via the admin API.
  */
 export const presentations = pgTable('presentations', {
   topic_id: text('topic_id').primaryKey(),
-  slides: jsonb('slides').notNull(),
+  pages: jsonb('pages').notNull(),
   published: boolean('published').default(false).notNull(),
   created_at: timestamp('created_at', { withTimezone: true })
     .default(sql`now()`)
@@ -776,6 +795,8 @@ export type BoardSeatLimitRow = typeof boardSeatLimits.$inferSelect
 export type BoardMemberRow = typeof boardMembers.$inferSelect
 export type PresentationRow = typeof presentations.$inferSelect
 export type PresentationInsert = typeof presentations.$inferInsert
+export type PresentationTemplateRow = typeof presentationTemplates.$inferSelect
+export type PresentationTemplateInsert = typeof presentationTemplates.$inferInsert
 export type SubmissionRow = typeof submissions.$inferSelect
 export type HistoryTimelineRow = typeof historyTimeline.$inferSelect
 export type HistoryPresidentRow = typeof historyPresidents.$inferSelect

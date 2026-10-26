@@ -1,28 +1,132 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CaretLeft, CaretRight, ArrowsOut, ArrowsIn } from '@phosphor-icons/react'
+import { CaretLeft, CaretRight, ArrowsOut, ArrowsIn, NotePencil } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
+import { mergeStyle } from '@/lib/presentations/mergeStyle'
+import type { Layout, Page, PresentationTemplate, Style } from '@/lib/presentations/types'
 
-interface Slide {
-  heading: string
-  bullets: string[]
+const FONT_FAMILY_CLASS: Record<NonNullable<Style['font_family']>, string> = {
+  sans: 'font-sans', serif: 'font-serif', mono: 'font-mono',
+}
+const HEADING_SIZE_CLASS: Record<NonNullable<Style['heading_font_size']>, string> = {
+  sm: 'text-lg', md: 'text-xl', lg: 'text-2xl', xl: 'text-4xl',
+}
+const BODY_SIZE_CLASS: Record<NonNullable<Style['body_font_size']>, string> = {
+  sm: 'text-sm', md: 'text-base', lg: 'text-lg',
+}
+const TEXT_ALIGN_CLASS: Record<NonNullable<Style['text_align']>, string> = {
+  left: 'text-left', center: 'text-center', right: 'text-right',
 }
 
-export default function SlideViewer({ slides }: { slides: Slide[] }) {
+function boxToCss(box: Style['padding']): string | undefined {
+  if (!box) return undefined
+  return `${box.top}px ${box.right}px ${box.bottom}px ${box.left}px`
+}
+
+function PageContentView({ page, layout, style, fullscreen }: { page: Page; layout: Layout; style: Style; fullscreen: boolean }) {
+  const headingClass = cn('font-bold mb-4', HEADING_SIZE_CLASS[style.heading_font_size ?? (fullscreen ? 'xl' : 'md')])
+  const bodyClass = cn('leading-relaxed', BODY_SIZE_CLASS[style.body_font_size ?? (fullscreen ? 'lg' : 'sm')])
+  const { content } = page
+
+  switch (layout) {
+    case 'title-only':
+      return content.heading ? <h2 className={headingClass}>{content.heading}</h2> : null
+    case 'quote':
+      return (
+        <blockquote className={cn('italic', bodyClass)}>
+          “{content.quote}”
+          {content.attribution && <footer className="mt-3 not-italic text-sm opacity-70">— {content.attribution}</footer>}
+        </blockquote>
+      )
+    case 'full-image':
+      return (
+        <div className="flex flex-col gap-3">
+          {content.heading && <h2 className={headingClass}>{content.heading}</h2>}
+          {content.image_url && (
+            // eslint-disable-next-line @next/next/no-img-element -- arbitrary admin-authored URL, not a static/optimizable asset
+            <img src={content.image_url} alt={content.heading ?? ''} className="max-h-[60vh] w-full rounded-xl object-contain" />
+          )}
+        </div>
+      )
+    case 'title-body':
+      return (
+        <div>
+          {content.heading && <h2 className={headingClass}>{content.heading}</h2>}
+          {content.body && <p className={bodyClass}>{content.body}</p>}
+        </div>
+      )
+    case 'two-column':
+      return (
+        <div>
+          {content.heading && <h2 className={headingClass}>{content.heading}</h2>}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {content.bullets && content.bullets.length > 0 && (
+              <ul className={cn('list-disc pl-5 space-y-2', bodyClass)}>
+                {content.bullets.map((b, i) => <li key={i}>{b}</li>)}
+              </ul>
+            )}
+            {content.body && <p className={bodyClass}>{content.body}</p>}
+          </div>
+        </div>
+      )
+    case 'title-bullets':
+    default:
+      return (
+        <div>
+          {content.heading && <h2 className={headingClass}>{content.heading}</h2>}
+          {content.bullets && content.bullets.length > 0 && (
+            <ul className={cn('list-disc pl-5', fullscreen ? 'space-y-4' : 'space-y-2.5')}>
+              {content.bullets.map((b, i) => <li key={i} className={bodyClass}>{b}</li>)}
+            </ul>
+          )}
+        </div>
+      )
+  }
+}
+
+// Two-phase (entering -> settled) manual transition, since this project has no animation
+// plugin installed — "entering" classes are applied on mount, then removed a frame later so
+// the `transition-all` base class animates to the resting state.
+const TRANSITION_FROM_CLASS: Record<NonNullable<Page['transition']>, string> = {
+  none: '',
+  fade: 'opacity-0',
+  slide: 'opacity-0 translate-x-8',
+  zoom: 'opacity-0 scale-95',
+}
+
+export default function SlideViewer({
+  pages, templates, presenterMode = false,
+}: {
+  pages: Page[]
+  templates: Record<string, PresentationTemplate>
+  presenterMode?: boolean
+}) {
   const [index, setIndex] = useState(0)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(true)
+  const [entering, setEntering] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
-  const slide = slides[index]
+  const page = pages[index]
+  const template = templates[page.template_id]
+  const style = mergeStyle(template?.default_style, page.style)
+
+  useEffect(() => {
+    if ((page.transition ?? 'none') === 'none') return
+    setEntering(true)
+    const frame = requestAnimationFrame(() => setEntering(false))
+    return () => cancelAnimationFrame(frame)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally re-fires per index, not per page.transition
+  }, [index])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'ArrowRight') setIndex((i) => Math.min(i + 1, slides.length - 1))
+      if (e.key === 'ArrowRight') setIndex((i) => Math.min(i + 1, pages.length - 1))
       if (e.key === 'ArrowLeft') setIndex((i) => Math.max(i - 1, 0))
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [slides.length])
+  }, [pages.length])
 
   useEffect(() => {
     // Also fires on Escape, so this is the source of truth for isFullscreen,
@@ -42,6 +146,8 @@ export default function SlideViewer({ slides }: { slides: Slide[] }) {
     }
   }
 
+  const transitionClass = cn('transition-all duration-300', entering && TRANSITION_FROM_CLASS[page.transition ?? 'none'])
+
   return (
     <div
       ref={containerRef}
@@ -51,9 +157,19 @@ export default function SlideViewer({ slides }: { slides: Slide[] }) {
       )}
     >
       <div
+        key={index}
+        style={{
+          backgroundColor: style.background_color,
+          color: style.text_color,
+          padding: boxToCss(style.padding),
+          margin: boxToCss(style.margin),
+        }}
         className={cn(
           'relative rounded-2xl border border-border bg-card p-8 min-h-[320px] flex flex-col justify-center shadow-sm',
           isFullscreen && 'min-h-[60vh] p-16',
+          FONT_FAMILY_CLASS[style.font_family ?? 'sans'],
+          TEXT_ALIGN_CLASS[style.text_align ?? 'left'],
+          transitionClass,
         )}
       >
         <button
@@ -64,17 +180,20 @@ export default function SlideViewer({ slides }: { slides: Slide[] }) {
           {isFullscreen ? <ArrowsIn weight="light" size={16} /> : <ArrowsOut weight="light" size={16} />}
         </button>
 
-        <h2 className={cn('font-bold text-foreground mb-4', isFullscreen ? 'text-4xl' : 'text-xl')}>
-          {slide.heading}
-        </h2>
-        <ul className={cn('list-disc pl-5', isFullscreen ? 'space-y-4' : 'space-y-2.5')}>
-          {slide.bullets.map((b, i) => (
-            <li key={i} className={cn('text-foreground/90 leading-relaxed', isFullscreen ? 'text-2xl' : 'text-sm')}>
-              {b}
-            </li>
-          ))}
-        </ul>
+        <PageContentView page={page} layout={template?.layout ?? 'title-bullets'} style={style} fullscreen={isFullscreen} />
       </div>
+
+      {presenterMode && page.notes && (
+        <div className="rounded-xl border border-dashed border-border bg-muted/40 p-3">
+          <button
+            onClick={() => setNotesOpen((v) => !v)}
+            className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
+          >
+            <NotePencil weight="light" size={14} /> Speaker notes {notesOpen ? '(hide)' : '(show)'}
+          </button>
+          {notesOpen && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{page.notes}</p>}
+        </div>
+      )}
 
       <div className="flex items-center justify-between">
         <button
@@ -86,11 +205,11 @@ export default function SlideViewer({ slides }: { slides: Slide[] }) {
         </button>
 
         <div className="flex items-center gap-1.5">
-          {slides.map((_, i) => (
+          {pages.map((_, i) => (
             <button
               key={i}
               onClick={() => setIndex(i)}
-              aria-label={`Go to slide ${i + 1}`}
+              aria-label={`Go to page ${i + 1}`}
               className={cn(
                 'h-1.5 rounded-full transition-all',
                 i === index ? 'w-5 bg-primary' : 'w-1.5 bg-muted-foreground/30',
@@ -100,8 +219,8 @@ export default function SlideViewer({ slides }: { slides: Slide[] }) {
         </div>
 
         <button
-          onClick={() => setIndex((i) => Math.min(i + 1, slides.length - 1))}
-          disabled={index === slides.length - 1}
+          onClick={() => setIndex((i) => Math.min(i + 1, pages.length - 1))}
+          disabled={index === pages.length - 1}
           className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-40 transition-colors"
         >
           Next <CaretRight weight="light" size={15} />
@@ -109,7 +228,7 @@ export default function SlideViewer({ slides }: { slides: Slide[] }) {
       </div>
 
       <p className="text-center text-xs text-muted-foreground">
-        {index + 1} / {slides.length}
+        {index + 1} / {pages.length}
       </p>
     </div>
   )

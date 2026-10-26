@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isValidPages } from '@/lib/presentations/validate'
 
 type PresentationRole = 'admin' | 'editor' | 'presenter'
-
-interface Slide {
-  heading: string
-  bullets: string[]
-}
 
 async function getAdminClient(allowedRoles: PresentationRole[]): Promise<SupabaseClient | null> {
   try {
@@ -22,12 +18,13 @@ async function getAdminClient(allowedRoles: PresentationRole[]): Promise<Supabas
   }
 }
 
-function isValidSlides(slides: unknown): slides is Slide[] {
-  return Array.isArray(slides) && slides.length > 0 && slides.every((s) =>
-    typeof s === 'object' && s !== null &&
-    typeof (s as Slide).heading === 'string' && (s as Slide).heading.trim() &&
-    Array.isArray((s as Slide).bullets) && (s as Slide).bullets.every((b) => typeof b === 'string' && b.trim()),
-  )
+async function validatePages(db: SupabaseClient, pages: unknown): Promise<string | null> {
+  const { data: templates } = await db.from('presentation_templates').select('id')
+  const knownIds = new Set((templates ?? []).map((t) => t.id as string))
+  if (!isValidPages(pages, knownIds)) {
+    return 'pages must be a non-empty array of {template_id (an existing template), content: object, notes?: string, style?: object, transition?: none|fade|slide|zoom}'
+  }
+  return null
 }
 
 // GET /api/admin/presentations?topicId=X — the full row for one topic
@@ -41,7 +38,7 @@ export async function GET(req: NextRequest) {
   if (topicId) {
     const { data, error } = await db
       .from('presentations')
-      .select('topic_id, slides, published, created_at, last_updated')
+      .select('topic_id, pages, published, created_at, last_updated')
       .eq('topic_id', topicId)
       .maybeSingle()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -59,36 +56,34 @@ export async function POST(req: NextRequest) {
   if (!db) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const body = await req.json()
-  const { topic_id, slides } = body as { topic_id?: string; slides?: unknown }
+  const { topic_id, pages } = body as { topic_id?: string; pages?: unknown }
 
   if (!topic_id?.trim()) return NextResponse.json({ error: 'topic_id is required' }, { status: 400 })
-  if (!isValidSlides(slides)) {
-    return NextResponse.json({ error: 'slides must be a non-empty array of {heading, bullets: string[]}' }, { status: 400 })
-  }
+  const validationError = await validatePages(db, pages)
+  if (validationError) return NextResponse.json({ error: validationError }, { status: 400 })
 
   const { error } = await db.from('presentations').upsert({
-    topic_id, slides, published: false, last_updated: new Date().toISOString(),
+    topic_id, pages, published: false, last_updated: new Date().toISOString(),
   })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
 
-// PATCH /api/admin/presentations — toggle published, or replace slides, for a topic
+// PATCH /api/admin/presentations — toggle published, or replace pages, for a topic
 export async function PATCH(req: NextRequest) {
   const db = await getAdminClient(['admin', 'presenter'])
   if (!db) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const body = await req.json()
-  const { topic_id, published, slides } = body as { topic_id?: string; published?: boolean; slides?: unknown }
+  const { topic_id, published, pages } = body as { topic_id?: string; published?: boolean; pages?: unknown }
   if (!topic_id?.trim()) return NextResponse.json({ error: 'topic_id is required' }, { status: 400 })
 
   const fields: Record<string, unknown> = { last_updated: new Date().toISOString() }
   if (published !== undefined) fields.published = published
-  if (slides !== undefined) {
-    if (!isValidSlides(slides)) {
-      return NextResponse.json({ error: 'slides must be a non-empty array of {heading, bullets: string[]}' }, { status: 400 })
-    }
-    fields.slides = slides
+  if (pages !== undefined) {
+    const validationError = await validatePages(db, pages)
+    if (validationError) return NextResponse.json({ error: validationError }, { status: 400 })
+    fields.pages = pages
   }
 
   const { error } = await db.from('presentations').update(fields).eq('topic_id', topic_id)
