@@ -108,11 +108,11 @@ export default function SlideViewer({
   const [entering, setEntering] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const page = pages[index]
-  const template = templates[page.template_id]
-  const style = mergeStyle(template?.default_style, page.style)
+  const template = page ? templates[page.template_id] : undefined
+  const style = mergeStyle(template?.default_style, page?.style)
 
   useEffect(() => {
-    if ((page.transition ?? 'none') === 'none') return
+    if ((page?.transition ?? 'none') === 'none') return
     setEntering(true)
     const frame = requestAnimationFrame(() => setEntering(false))
     return () => cancelAnimationFrame(frame)
@@ -146,7 +146,11 @@ export default function SlideViewer({
     }
   }
 
-  const transitionClass = cn('transition-all duration-300', entering && TRANSITION_FROM_CLASS[page.transition ?? 'none'])
+  const transitionClass = cn('transition-all duration-300', entering && TRANSITION_FROM_CLASS[page?.transition ?? 'none'])
+
+  if (!page) {
+    return <p className="py-12 text-center text-sm text-muted-foreground">This presentation has no pages.</p>
+  }
 
   return (
     <div

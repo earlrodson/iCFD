@@ -26,9 +26,15 @@ if (!presentation.topic_id) throw new Error(`${inputPath} has no topic_id`)
 if (!Array.isArray(presentation.pages) || presentation.pages.length === 0) {
   throw new Error(`${inputPath} has no non-empty pages array`)
 }
-if (presentation.pages.some((p) => !p.template_id)) {
-  throw new Error(`${inputPath} has a page with no template_id`)
-}
+presentation.pages.forEach((p, i) => {
+  if (!p.template_id) throw new Error(`${inputPath} page ${i} has no template_id`)
+  if (typeof p.content !== 'object' || p.content === null || Array.isArray(p.content)) {
+    throw new Error(`${inputPath} page ${i} content must be an object`)
+  }
+  if (p.content.bullets !== undefined && !Array.isArray(p.content.bullets)) {
+    throw new Error(`${inputPath} page ${i} content.bullets must be an array of strings`)
+  }
+})
 
 const supabase = getSupabaseAdmin()
 console.log(`\nImporting presentation: ${presentation.topic_id} (${presentation.pages.length} pages)${dryRun ? ' (dry run)' : ''}\n`)

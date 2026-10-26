@@ -17,6 +17,7 @@
 import { join } from 'path'
 import { mkdirSync, writeFileSync } from 'fs'
 import { getSupabaseAdmin } from '../scripts/lib/supabase-admin.mjs'
+import { DEFAULT_TEMPLATE_ID } from '../lib/presentations/types'
 
 const ROOT = join(import.meta.dir, '..')
 const OLLAMA_CHAT_URL = 'http://localhost:11434/api/chat'
@@ -87,11 +88,10 @@ async function callModel(prompt: string): Promise<unknown> {
 type SlideContent = { heading: string; bullets: string[] }
 type Page = { template_id: string; content: SlideContent }
 
-// Matches the "Title + Bullets" row seeded by
-// supabase/migrations/20261025213000_presentation_templates.sql. Generation always targets
-// this one layout — the model never chooses a template (see docs/specifications/
-// presentation-template-builder.md's logged open decision on generation + template choice).
-const DEFAULT_TEMPLATE_ID = '00000000-0000-4000-8000-000000000001'
+// Generation always targets DEFAULT_TEMPLATE_ID's layout ("Title + Bullets", seeded by
+// supabase/migrations/20261025213000_presentation_templates.sql) — the model never chooses a
+// template (see docs/specifications/presentation-template-builder.md's logged open decision on
+// generation + template choice).
 
 console.log(`\nGenerating presentation for topic: "${topicId}"\n`)
 

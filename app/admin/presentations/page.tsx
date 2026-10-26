@@ -10,7 +10,7 @@ import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
 import StylePanel from '@/components/presentations/StylePanel'
 import {
-  DEFAULT_TEMPLATE_ID, TRANSITIONS, type Page, type PresentationTemplate, type Transition,
+  DEFAULT_TEMPLATE_ID, LAYOUT_FIELDS, REQUIRED_CONTENT_FIELDS, TRANSITIONS, type Page, type PresentationTemplate, type Transition,
 } from '@/lib/presentations/types'
 
 interface TopicOption {
@@ -120,10 +120,11 @@ export default function PresentationsAdminPage() {
     if (p.length === 0) return 'At least one page is required.'
     for (const page of p) {
       if (!page.template_id) return 'Every page needs a template.'
-      const layout = templatesById[page.template_id]?.layout
-      if (layout === 'title-bullets' || layout === undefined) {
-        if (!page.content.heading?.trim()) return 'Every page needs a heading.'
-        if (!page.content.bullets || page.content.bullets.every((b) => !b.trim())) return 'Every page needs at least one bullet.'
+      const layout = templatesById[page.template_id]?.layout ?? 'title-bullets'
+      for (const field of REQUIRED_CONTENT_FIELDS[layout]) {
+        const value = page.content[field]
+        const isEmpty = Array.isArray(value) ? value.every((v) => !v.trim()) : !value?.trim()
+        if (isEmpty) return `Every "${layout}" page needs a ${field.replace('_', ' ')}.`
       }
     }
     return null
@@ -391,7 +392,8 @@ export default function PresentationsAdminPage() {
                 {editing ? (
                   <div className="space-y-3">
                     {pages.map((page, pi) => {
-                      const layout = templatesById[page.template_id]?.layout
+                      const layout = templatesById[page.template_id]?.layout ?? 'title-bullets'
+                      const visibleFields = LAYOUT_FIELDS[layout]
                       return (
                         <div key={pi} className="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-sm">
                           <div className="flex items-center gap-2">
@@ -417,7 +419,7 @@ export default function PresentationsAdminPage() {
                           </div>
 
                           <div className="space-y-2 pl-8">
-                            {(layout === 'title-only' || layout === 'title-bullets' || layout === 'title-body' || layout === 'two-column' || layout === 'full-image' || layout === undefined) && (
+                            {visibleFields.includes('heading') && (
                               <input
                                 value={page.content.heading ?? ''}
                                 onChange={(e) => updateContent(pi, { heading: e.target.value })}
@@ -426,7 +428,7 @@ export default function PresentationsAdminPage() {
                               />
                             )}
 
-                            {(layout === 'title-bullets' || layout === 'two-column' || layout === undefined) && (
+                            {visibleFields.includes('bullets') && (
                               <div className="space-y-1.5">
                                 {(page.content.bullets ?? ['']).map((b, bi) => (
                                   <div key={bi} className="flex items-center gap-2">
@@ -449,7 +451,7 @@ export default function PresentationsAdminPage() {
                               </div>
                             )}
 
-                            {(layout === 'title-body' || layout === 'two-column') && (
+                            {visibleFields.includes('body') && (
                               <textarea
                                 value={page.content.body ?? ''}
                                 onChange={(e) => updateContent(pi, { body: e.target.value })}
@@ -459,7 +461,7 @@ export default function PresentationsAdminPage() {
                               />
                             )}
 
-                            {layout === 'full-image' && (
+                            {visibleFields.includes('image_url') && (
                               <input
                                 value={page.content.image_url ?? ''}
                                 onChange={(e) => updateContent(pi, { image_url: e.target.value })}
@@ -468,7 +470,7 @@ export default function PresentationsAdminPage() {
                               />
                             )}
 
-                            {layout === 'quote' && (
+                            {visibleFields.includes('quote') && (
                               <>
                                 <textarea
                                   value={page.content.quote ?? ''}

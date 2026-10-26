@@ -62,6 +62,29 @@ export interface Page {
   transition?: Transition
 }
 
+// Single source of truth for which PageContent fields a layout shows/requires — consumed by the
+// admin editor (field visibility + required-content validation) so the two stay in sync instead
+// of being independently re-derived (the pre-fix bug: quote/full-image/two-column pages could be
+// saved with no content at all because only 'title-bullets' was checked).
+export const LAYOUT_FIELDS: Record<Layout, (keyof PageContent)[]> = {
+  'title-only': ['heading'],
+  'title-bullets': ['heading', 'bullets'],
+  'title-body': ['heading', 'body'],
+  'two-column': ['heading', 'bullets', 'body'],
+  'full-image': ['heading', 'image_url'],
+  quote: ['quote', 'attribution'],
+}
+
+// The subset of LAYOUT_FIELDS that must be non-empty for a page to be considered complete.
+export const REQUIRED_CONTENT_FIELDS: Record<Layout, (keyof PageContent)[]> = {
+  'title-only': ['heading'],
+  'title-bullets': ['heading', 'bullets'],
+  'title-body': ['heading', 'body'],
+  'two-column': ['bullets'],
+  'full-image': ['image_url'],
+  quote: ['quote'],
+}
+
 // The template id seeded by supabase/migrations/..._presentation_templates.sql ("Title + Bullets"),
 // used as the default for backfilled rows and newly generated presentations.
 export const DEFAULT_TEMPLATE_ID = '00000000-0000-4000-8000-000000000001'

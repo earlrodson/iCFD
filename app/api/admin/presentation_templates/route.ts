@@ -79,6 +79,20 @@ export async function PATCH(req: NextRequest) {
     if (typeof rest.layout !== 'string' || !(LAYOUTS as readonly string[]).includes(rest.layout)) {
       return NextResponse.json({ error: 'layout must be a valid layout kind' }, { status: 400 })
     }
+
+    const { data: current } = await db.from('presentation_templates').select('layout').eq('id', id).maybeSingle()
+    if (current && current.layout !== rest.layout) {
+      const { data: presentations, error: lookupError } = await db.from('presentations').select('topic_id, pages')
+      if (lookupError) return NextResponse.json({ error: lookupError.message }, { status: 500 })
+      const referencing = templatesInUse((presentations ?? []) as { topic_id: string; pages: Page[] }[], id)
+      if (referencing.length > 0) {
+        return NextResponse.json(
+          { error: `Changing layout would affect presentations already using this template: ${referencing.join(', ')}` },
+          { status: 409 },
+        )
+      }
+    }
+
     fields.layout = rest.layout
   }
   if (rest.default_style !== undefined) {

@@ -1,4 +1,16 @@
-import { LAYOUTS, STYLE_KEYS, TRANSITIONS, type Page, type Style } from './types'
+import { LAYOUTS, STYLE_KEYS, TRANSITIONS, type Page, type PageContent, type Style } from './types'
+
+const STRING_CONTENT_FIELDS: (keyof PageContent)[] = ['heading', 'body', 'image_url', 'quote', 'attribution']
+
+function isValidPageContent(content: unknown): content is PageContent {
+  if (typeof content !== 'object' || content === null || Array.isArray(content)) return false
+  const c = content as Record<string, unknown>
+  for (const field of STRING_CONTENT_FIELDS) {
+    if (c[field] !== undefined && typeof c[field] !== 'string') return false
+  }
+  if (c.bullets !== undefined && (!Array.isArray(c.bullets) || !c.bullets.every((b) => typeof b === 'string'))) return false
+  return true
+}
 
 export function isValidStyle(style: unknown): style is Style {
   if (typeof style !== 'object' || style === null) return false
@@ -18,7 +30,7 @@ function isValidPage(page: unknown): page is Page {
   if (typeof page !== 'object' || page === null) return false
   const p = page as Partial<Page>
   if (typeof p.template_id !== 'string' || !p.template_id.trim()) return false
-  if (typeof p.content !== 'object' || p.content === null) return false
+  if (!isValidPageContent(p.content)) return false
   if (p.style !== undefined && !isValidStyle(p.style)) return false
   if (p.transition !== undefined && !(TRANSITIONS as readonly string[]).includes(p.transition)) return false
   if (p.notes !== undefined && typeof p.notes !== 'string') return false

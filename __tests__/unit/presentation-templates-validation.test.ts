@@ -24,6 +24,23 @@ describe('isValidPages', () => {
     expect(isValidPages([{ template_id: 't1', content: 'nope' }])).toBe(false)
   })
 
+  it('rejects an array as content (typeof [] === "object" trap)', () => {
+    expect(isValidPages([{ template_id: 't1', content: [] }])).toBe(false)
+  })
+
+  it('rejects content.bullets that is not an array of strings', () => {
+    expect(isValidPages([{ template_id: 't1', content: { bullets: 'not an array' } }])).toBe(false)
+    expect(isValidPages([{ template_id: 't1', content: { bullets: [1, 2] } }])).toBe(false)
+  })
+
+  it('rejects a non-string heading', () => {
+    expect(isValidPages([{ template_id: 't1', content: { heading: 123 } }])).toBe(false)
+  })
+
+  it('accepts content with only some fields present', () => {
+    expect(isValidPages([{ template_id: 't1', content: { quote: 'Q', attribution: 'A' } }])).toBe(true)
+  })
+
   it('rejects an unknown transition value', () => {
     expect(isValidPages([{ ...validPage, transition: 'spin' }])).toBe(false)
   })
