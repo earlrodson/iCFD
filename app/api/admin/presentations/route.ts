@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isValidPages } from '@/lib/presentations/validate'
+import type { Layout } from '@/lib/presentations/types'
 
 type PresentationRole = 'admin' | 'editor' | 'presenter'
 
@@ -19,10 +20,11 @@ async function getAdminClient(allowedRoles: PresentationRole[]): Promise<Supabas
 }
 
 async function validatePages(db: SupabaseClient, pages: unknown): Promise<string | null> {
-  const { data: templates } = await db.from('presentation_templates').select('id')
+  const { data: templates } = await db.from('presentation_templates').select('id, layout')
   const knownIds = new Set((templates ?? []).map((t) => t.id as string))
-  if (!isValidPages(pages, knownIds)) {
-    return 'pages must be a non-empty array of {template_id (an existing template), content: object, notes?: string, style?: object, transition?: none|fade|slide|zoom}'
+  const layoutsById = new Map((templates ?? []).map((t) => [t.id as string, t.layout as Layout]))
+  if (!isValidPages(pages, knownIds, layoutsById)) {
+    return 'pages must be a non-empty array of {template_id (an existing template), content: object with required fields for that template\'s layout, notes?: string, style?: object, transition?: none|fade|slide|zoom}'
   }
   return null
 }

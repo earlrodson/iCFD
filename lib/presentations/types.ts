@@ -13,6 +13,8 @@ export type FontSize = (typeof FONT_SIZES)[number]
 export const TEXT_ALIGNS = ['left', 'center', 'right'] as const
 export type TextAlign = (typeof TEXT_ALIGNS)[number]
 
+export const BOX_SPACING_SIDES = ['top', 'right', 'bottom', 'left'] as const
+
 export interface BoxSpacing {
   top: number
   right: number
@@ -63,9 +65,9 @@ export interface Page {
 }
 
 // Single source of truth for which PageContent fields a layout shows/requires — consumed by the
-// admin editor (field visibility + required-content validation) so the two stay in sync instead
-// of being independently re-derived (the pre-fix bug: quote/full-image/two-column pages could be
-// saved with no content at all because only 'title-bullets' was checked).
+// admin editor (field visibility + required-content validation), the API's server-side validator
+// (via REQUIRED_CONTENT_FIELDS + isContentComplete in lib/presentations/validate.ts), and
+// SlideViewer's per-layout field gating, so none of them independently re-derive this mapping.
 export const LAYOUT_FIELDS: Record<Layout, (keyof PageContent)[]> = {
   'title-only': ['heading'],
   'title-bullets': ['heading', 'bullets'],
@@ -76,11 +78,13 @@ export const LAYOUT_FIELDS: Record<Layout, (keyof PageContent)[]> = {
 }
 
 // The subset of LAYOUT_FIELDS that must be non-empty for a page to be considered complete.
+// 'two-column' only requires heading — bullets and body are each independently optional, so
+// requiring 'bullets' unconditionally would reject a valid heading+body-only two-column page.
 export const REQUIRED_CONTENT_FIELDS: Record<Layout, (keyof PageContent)[]> = {
   'title-only': ['heading'],
   'title-bullets': ['heading', 'bullets'],
   'title-body': ['heading', 'body'],
-  'two-column': ['bullets'],
+  'two-column': ['heading'],
   'full-image': ['image_url'],
   quote: ['quote'],
 }

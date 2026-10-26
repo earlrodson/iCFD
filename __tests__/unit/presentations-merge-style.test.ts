@@ -24,4 +24,20 @@ describe('mergeStyle', () => {
     const result = mergeStyle({ background_color: '#fff' }, { text_align: 'center' })
     expect(result).toEqual({ background_color: '#fff', text_align: 'center' })
   })
+
+  it('merges padding/margin per-side instead of replacing the whole box', () => {
+    const result = mergeStyle(
+      { padding: { top: 16, right: 16, bottom: 16, left: 16 } },
+      { padding: { top: 32, right: 0, bottom: 0, left: 0 } },
+    )
+    expect(result.padding).toEqual({ top: 32, right: 0, bottom: 0, left: 0 })
+  })
+
+  it('inherits the template default for sides the page override omits', () => {
+    const result = mergeStyle(
+      { padding: { top: 16, right: 16, bottom: 16, left: 16 } },
+      { padding: { top: 32 } as never },
+    )
+    expect(result.padding).toEqual({ top: 32, right: 16, bottom: 16, left: 16 })
+  })
 })

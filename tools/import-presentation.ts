@@ -37,6 +37,16 @@ presentation.pages.forEach((p, i) => {
 })
 
 const supabase = getSupabaseAdmin()
+
+const { data: templates, error: templatesError } = await supabase.from('presentation_templates').select('id')
+if (templatesError) throw new Error(`failed to fetch presentation_templates: ${templatesError.message}`)
+const knownTemplateIds = new Set((templates ?? []).map((t) => t.id as string))
+presentation.pages.forEach((p, i) => {
+  if (!knownTemplateIds.has(p.template_id)) {
+    throw new Error(`${inputPath} page ${i} references unknown template_id "${p.template_id}"`)
+  }
+})
+
 console.log(`\nImporting presentation: ${presentation.topic_id} (${presentation.pages.length} pages)${dryRun ? ' (dry run)' : ''}\n`)
 
 const { data: existing } = await supabase.from('presentations').select('topic_id')

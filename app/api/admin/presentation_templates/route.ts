@@ -59,6 +59,17 @@ export async function POST(req: NextRequest) {
   return NextResponse.json(data)
 }
 
+// Shared by PATCH (layout change) and DELETE — both need "which presentations reference this
+// template" before a mutation that would invalidate those presentations' pages. Not transactional
+// against the write that follows (a presentation could start referencing the template between this
+// check and the subsequent update/delete) — acceptable at this table's current scale/traffic
+// (admin-only, low write volume); revisit with a DB-level constraint if that stops being true.
+async function findReferencingTopics(db: SupabaseClient, templateId: string): Promise<{ topics: string[] } | { error: string }> {
+  const { data: presentations, error } = await db.from('presentations').select('topic_id, pages')
+  if (error) return { error: error.message }
+  return { topics: templatesInUse((presentations ?? []) as { topic_id: string; pages: Page[] }[], templateId) }
+}
+
 // PATCH /api/admin/presentation_templates — update a template's name/layout/default_style
 export async function PATCH(req: NextRequest) {
   const db = await getAdminClient(['admin', 'presenter'])
@@ -68,12 +79,20 @@ export async function PATCH(req: NextRequest) {
   const { id, ...rest } = body as { id?: string; name?: unknown; layout?: unknown; default_style?: unknown }
   if (!id?.trim()) return NextResponse.json({ error: 'id is required' }, { status: 400 })
 
+  // Cheap synchronous checks first so an invalid name/default_style 400s immediately instead of
+  // paying for the layout-change-in-use lookup below on a request that's invalid anyway.
   const fields: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (rest.name !== undefined) {
     if (typeof rest.name !== 'string' || !rest.name.trim()) {
       return NextResponse.json({ error: 'name must be a non-empty string' }, { status: 400 })
     }
     fields.name = rest.name.trim()
+  }
+  if (rest.default_style !== undefined) {
+    if (!isValidStyle(rest.default_style)) {
+      return NextResponse.json({ error: 'default_style has unknown keys' }, { status: 400 })
+    }
+    fields.default_style = rest.default_style
   }
   if (rest.layout !== undefined) {
     if (typeof rest.layout !== 'string' || !(LAYOUTS as readonly string[]).includes(rest.layout)) {
@@ -82,24 +101,17 @@ export async function PATCH(req: NextRequest) {
 
     const { data: current } = await db.from('presentation_templates').select('layout').eq('id', id).maybeSingle()
     if (current && current.layout !== rest.layout) {
-      const { data: presentations, error: lookupError } = await db.from('presentations').select('topic_id, pages')
-      if (lookupError) return NextResponse.json({ error: lookupError.message }, { status: 500 })
-      const referencing = templatesInUse((presentations ?? []) as { topic_id: string; pages: Page[] }[], id)
-      if (referencing.length > 0) {
+      const result = await findReferencingTopics(db, id)
+      if ('error' in result) return NextResponse.json({ error: result.error }, { status: 500 })
+      if (result.topics.length > 0) {
         return NextResponse.json(
-          { error: `Changing layout would affect presentations already using this template: ${referencing.join(', ')}` },
+          { error: `Changing layout would affect presentations already using this template: ${result.topics.join(', ')}` },
           { status: 409 },
         )
       }
     }
 
     fields.layout = rest.layout
-  }
-  if (rest.default_style !== undefined) {
-    if (!isValidStyle(rest.default_style)) {
-      return NextResponse.json({ error: 'default_style has unknown keys' }, { status: 400 })
-    }
-    fields.default_style = rest.default_style
   }
 
   const { data, error } = await db.from('presentation_templates').update(fields).eq('id', id).select().maybeSingle()
@@ -115,17 +127,11 @@ export async function DELETE(req: NextRequest) {
   const id = req.nextUrl.searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const { data: presentations, error: lookupError } = await db.from('presentations').select('topic_id, pages')
-  if (lookupError) return NextResponse.json({ error: lookupError.message }, { status: 500 })
-
-  const referencing = templatesInUse(
-    (presentations ?? []) as { topic_id: string; pages: Page[] }[],
-    id,
-  )
-
-  if (referencing.length > 0) {
+  const result = await findReferencingTopics(db, id)
+  if ('error' in result) return NextResponse.json({ error: result.error }, { status: 500 })
+  if (result.topics.length > 0) {
     return NextResponse.json(
-      { error: `Template is in use by: ${referencing.join(', ')}` },
+      { error: `Template is in use by: ${result.topics.join(', ')}` },
       { status: 409 },
     )
   }

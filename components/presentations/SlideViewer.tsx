@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CaretLeft, CaretRight, ArrowsOut, ArrowsIn, NotePencil } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
 import { mergeStyle } from '@/lib/presentations/mergeStyle'
-import type { Layout, Page, PresentationTemplate, Style } from '@/lib/presentations/types'
+import { LAYOUT_FIELDS, type Layout, type Page, type PresentationTemplate, type Style } from '@/lib/presentations/types'
 
 const FONT_FAMILY_CLASS: Record<NonNullable<Style['font_family']>, string> = {
   sans: 'font-sans', serif: 'font-serif', mono: 'font-mono',
@@ -28,22 +28,24 @@ function PageContentView({ page, layout, style, fullscreen }: { page: Page; layo
   const headingClass = cn('font-bold mb-4', HEADING_SIZE_CLASS[style.heading_font_size ?? (fullscreen ? 'xl' : 'md')])
   const bodyClass = cn('leading-relaxed', BODY_SIZE_CLASS[style.body_font_size ?? (fullscreen ? 'lg' : 'sm')])
   const { content } = page
+  const fields = LAYOUT_FIELDS[layout] ?? LAYOUT_FIELDS['title-bullets']
+  const show = (field: keyof typeof content) => fields.includes(field)
 
   switch (layout) {
     case 'title-only':
-      return content.heading ? <h2 className={headingClass}>{content.heading}</h2> : null
+      return show('heading') && content.heading ? <h2 className={headingClass}>{content.heading}</h2> : null
     case 'quote':
       return (
         <blockquote className={cn('italic', bodyClass)}>
-          “{content.quote}”
-          {content.attribution && <footer className="mt-3 not-italic text-sm opacity-70">— {content.attribution}</footer>}
+          “{show('quote') && content.quote}”
+          {show('attribution') && content.attribution && <footer className="mt-3 not-italic text-sm opacity-70">— {content.attribution}</footer>}
         </blockquote>
       )
     case 'full-image':
       return (
         <div className="flex flex-col gap-3">
-          {content.heading && <h2 className={headingClass}>{content.heading}</h2>}
-          {content.image_url && (
+          {show('heading') && content.heading && <h2 className={headingClass}>{content.heading}</h2>}
+          {show('image_url') && content.image_url && (
             // eslint-disable-next-line @next/next/no-img-element -- arbitrary admin-authored URL, not a static/optimizable asset
             <img src={content.image_url} alt={content.heading ?? ''} className="max-h-[60vh] w-full rounded-xl object-contain" />
           )}
@@ -52,21 +54,21 @@ function PageContentView({ page, layout, style, fullscreen }: { page: Page; layo
     case 'title-body':
       return (
         <div>
-          {content.heading && <h2 className={headingClass}>{content.heading}</h2>}
-          {content.body && <p className={bodyClass}>{content.body}</p>}
+          {show('heading') && content.heading && <h2 className={headingClass}>{content.heading}</h2>}
+          {show('body') && content.body && <p className={bodyClass}>{content.body}</p>}
         </div>
       )
     case 'two-column':
       return (
         <div>
-          {content.heading && <h2 className={headingClass}>{content.heading}</h2>}
+          {show('heading') && content.heading && <h2 className={headingClass}>{content.heading}</h2>}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {content.bullets && content.bullets.length > 0 && (
+            {show('bullets') && content.bullets && content.bullets.length > 0 && (
               <ul className={cn('list-disc pl-5 space-y-2', bodyClass)}>
                 {content.bullets.map((b, i) => <li key={i}>{b}</li>)}
               </ul>
             )}
-            {content.body && <p className={bodyClass}>{content.body}</p>}
+            {show('body') && content.body && <p className={bodyClass}>{content.body}</p>}
           </div>
         </div>
       )
@@ -74,8 +76,8 @@ function PageContentView({ page, layout, style, fullscreen }: { page: Page; layo
     default:
       return (
         <div>
-          {content.heading && <h2 className={headingClass}>{content.heading}</h2>}
-          {content.bullets && content.bullets.length > 0 && (
+          {show('heading') && content.heading && <h2 className={headingClass}>{content.heading}</h2>}
+          {show('bullets') && content.bullets && content.bullets.length > 0 && (
             <ul className={cn('list-disc pl-5', fullscreen ? 'space-y-4' : 'space-y-2.5')}>
               {content.bullets.map((b, i) => <li key={i} className={bodyClass}>{b}</li>)}
             </ul>

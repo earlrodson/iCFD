@@ -157,16 +157,16 @@ export type Database = {
       }
       certificate_counters: {
         Row: {
-          year: number
           next_value: number
+          year: number
         }
         Insert: {
-          year: number
           next_value?: number
+          year: number
         }
         Update: {
-          year?: number
           next_value?: number
+          year?: number
         }
         Relationships: []
       }
@@ -262,6 +262,8 @@ export type Database = {
           created_at: string
           diocese_id: string
           id: string
+          lat: number | null
+          lng: number | null
           name: string
           type: string
         }
@@ -269,6 +271,8 @@ export type Database = {
           created_at?: string
           diocese_id: string
           id?: string
+          lat?: number | null
+          lng?: number | null
           name: string
           type: string
         }
@@ -276,6 +280,8 @@ export type Database = {
           created_at?: string
           diocese_id?: string
           id?: string
+          lat?: number | null
+          lng?: number | null
           name?: string
           type?: string
         }
@@ -689,7 +695,15 @@ export type Database = {
           name?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "presentation_templates_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "admins"
+            referencedColumns: ["user_id"]
+          },
+        ]
       }
       presentations: {
         Row: {
@@ -1112,6 +1126,7 @@ export type Database = {
           title: string
           translation_notes: string | null
           translation_source: string
+          video_url: string | null
         }
         Insert: {
           answer: Json
@@ -1137,6 +1152,7 @@ export type Database = {
           title: string
           translation_notes?: string | null
           translation_source?: string
+          video_url?: string | null
         }
         Update: {
           answer?: Json
@@ -1162,6 +1178,7 @@ export type Database = {
           title?: string
           translation_notes?: string | null
           translation_source?: string
+          video_url?: string | null
         }
         Relationships: []
       }
@@ -1268,29 +1285,6 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      next_certificate_number: {
-        Args: { p_year: number }
-        Returns: number
-      }
-      get_certificate_completions: {
-        Args: never
-        Returns: {
-          certificate_id: string
-          user_id: string
-          email: string | null
-          first_name: string | null
-          last_name: string | null
-          path_slug: string
-          path_title: string | null
-          tier: string
-          serial_code: string
-          issued_at: string
-          chapter_id: string | null
-          chapter_name: string | null
-          diocese_id: string | null
-          diocese_name: string | null
-        }[]
-      }
       get_all_users: {
         Args: never
         Returns: {
@@ -1304,10 +1298,30 @@ export type Database = {
           role: string
         }[]
       }
+      get_certificate_completions: {
+        Args: never
+        Returns: {
+          certificate_id: string
+          chapter_id: string
+          chapter_name: string
+          diocese_id: string
+          diocese_name: string
+          email: string
+          first_name: string
+          issued_at: string
+          last_name: string
+          path_slug: string
+          path_title: string
+          serial_code: string
+          tier: string
+          user_id: string
+        }[]
+      }
       get_geo_analytics: {
         Args: { days_back?: number }
         Returns: {
           country: string
+          is_member: boolean
           region: string
           unique_visitors: number
           view_count: number
@@ -1362,6 +1376,7 @@ export type Database = {
           total_views: number
         }[]
       }
+      next_certificate_number: { Args: { p_year: number }; Returns: number }
     }
     Enums: {
       [_ in never]: never
@@ -1380,12 +1395,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1409,11 +1424,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1434,11 +1449,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1459,11 +1474,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1476,11 +1491,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

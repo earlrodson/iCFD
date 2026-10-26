@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isValidPages, isValidStyle, isValidTemplateShape, templatesInUse } from '@/lib/presentations/validate'
+import { isContentComplete, isValidPages, isValidStyle, isValidTemplateShape, templatesInUse } from '@/lib/presentations/validate'
 
 describe('isValidPages', () => {
   const validPage = { template_id: 't1', content: { heading: 'H', bullets: ['a'] } }
@@ -58,6 +58,28 @@ describe('isValidPages', () => {
     expect(isValidPages([validPage], known)).toBe(true)
     expect(isValidPages([{ ...validPage, template_id: 'unknown' }], known)).toBe(false)
   })
+
+  it('rejects a page missing required content for its layout when templateLayouts is provided', () => {
+    const layouts = new Map([['t1', 'quote' as const]])
+    expect(isValidPages([{ template_id: 't1', content: {} }], undefined, layouts)).toBe(false)
+    expect(isValidPages([{ template_id: 't1', content: { quote: 'Q' } }], undefined, layouts)).toBe(true)
+  })
+
+  it('does not enforce required content when templateLayouts is omitted (shape-only mode)', () => {
+    expect(isValidPages([{ template_id: 't1', content: {} }])).toBe(true)
+  })
+})
+
+describe('isContentComplete', () => {
+  it('requires only heading for two-column, not bullets', () => {
+    expect(isContentComplete('two-column', { heading: 'H', body: 'B' })).toBe(true)
+    expect(isContentComplete('two-column', { body: 'B' })).toBe(false)
+  })
+
+  it('requires quote for quote layout', () => {
+    expect(isContentComplete('quote', { quote: 'Q' })).toBe(true)
+    expect(isContentComplete('quote', { attribution: 'A' })).toBe(false)
+  })
 })
 
 describe('isValidStyle', () => {
@@ -68,6 +90,25 @@ describe('isValidStyle', () => {
   it('accepts only allowlisted keys', () => {
     expect(isValidStyle({ background_color: '#fff', text_align: 'center' })).toBe(true)
     expect(isValidStyle({ evil_key: 1 })).toBe(false)
+  })
+
+  it('rejects an invalid enum value for a known key', () => {
+    expect(isValidStyle({ text_align: 'diagonal' })).toBe(false)
+    expect(isValidStyle({ heading_font_size: 'huge' })).toBe(false)
+    expect(isValidStyle({ font_family: 'comic-sans' })).toBe(false)
+  })
+
+  it('rejects a non-string color value', () => {
+    expect(isValidStyle({ background_color: 123 })).toBe(false)
+  })
+
+  it('rejects a malformed padding/margin object', () => {
+    expect(isValidStyle({ padding: 'not-an-object' })).toBe(false)
+    expect(isValidStyle({ padding: { top: 1, right: 1 } })).toBe(false)
+  })
+
+  it('accepts a well-formed padding object', () => {
+    expect(isValidStyle({ padding: { top: 1, right: 2, bottom: 3, left: 4 } })).toBe(true)
   })
 })
 
