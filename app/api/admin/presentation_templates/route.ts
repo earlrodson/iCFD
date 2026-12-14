@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { LAYOUTS, type Page } from '@/lib/presentations/types'
-import { isValidStyle, isValidTemplateShape, templatesInUse } from '@/lib/presentations/validate'
+import { diffBlockKinds } from '@/lib/presentations/sections'
+import type { Page, SectionNode } from '@/lib/presentations/types'
+import { blocksInUse, isValidSectionRoot, isValidTemplateShape, templatesInUse } from '@/lib/presentations/validate'
 
 type PresentationRole = 'admin' | 'editor' | 'presenter'
 
@@ -12,7 +13,7 @@ async function getAdminClient(allowedRoles: PresentationRole[]): Promise<Supabas
     const { data: { user } } = await client.auth.getUser()
     if (!user) return null
     const { data } = await client.from('admins').select('user_id, role').eq('user_id', user.id).maybeSingle()
-    if (!data || !allowedRoles.includes(data.role as PresentationRole)) return null
+    if (!data || (data.role !== 'superadmin' && !allowedRoles.includes(data.role as PresentationRole))) return null
     return client
   } catch {
     return null
@@ -45,42 +46,50 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json()
   if (!isValidTemplateShape(body)) {
-    return NextResponse.json({ error: 'name, layout (valid kind), and an optional default_style with known keys are required' }, { status: 400 })
+    return NextResponse.json({ error: 'name and root (a valid section tree with unique leaf ids, percentages summing to 100 per split) are required' }, { status: 400 })
   }
 
   const { data: { user } } = await db.auth.getUser()
   const { data, error } = await db.from('presentation_templates').insert({
     name: body.name.trim(),
-    layout: body.layout,
-    default_style: body.default_style ?? {},
+    root: body.root,
     created_by: user?.id,
   }).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json(data)
 }
 
-// Shared by PATCH (layout change) and DELETE — both need "which presentations reference this
-// template" before a mutation that would invalidate those presentations' pages. Not transactional
-// against the write that follows (a presentation could start referencing the template between this
-// check and the subsequent update/delete) — acceptable at this table's current scale/traffic
-// (admin-only, low write volume); revisit with a DB-level constraint if that stops being true.
+// Shared by PATCH (sections/leaf-kind change) and DELETE — both need "which presentations reference
+// this template" before a mutation that would invalidate those presentations' pages. Not
+// transactional against the write that follows (a presentation could start referencing the template
+// between this check and the subsequent update/delete) — acceptable at this table's current
+// scale/traffic (admin-only, low write volume); revisit with a DB-level constraint if that stops
+// being true.
 async function findReferencingTopics(db: SupabaseClient, templateId: string): Promise<{ topics: string[] } | { error: string }> {
   const { data: presentations, error } = await db.from('presentations').select('topic_id, pages')
   if (error) return { error: error.message }
   return { topics: templatesInUse((presentations ?? []) as { topic_id: string; pages: Page[] }[], templateId) }
 }
 
-// PATCH /api/admin/presentation_templates — update a template's name/layout/default_style
+async function findTopicsUsingBlocks(
+  db: SupabaseClient, templateId: string, refs: { leafId: string; blockId: string }[],
+): Promise<{ topics: string[] } | { error: string }> {
+  const { data: presentations, error } = await db.from('presentations').select('topic_id, pages')
+  if (error) return { error: error.message }
+  return { topics: blocksInUse((presentations ?? []) as { topic_id: string; pages: Page[] }[], templateId, refs) }
+}
+
+// PATCH /api/admin/presentation_templates — update a template's name/root
 export async function PATCH(req: NextRequest) {
   const db = await getAdminClient(['admin', 'presenter'])
   if (!db) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const body = await req.json()
-  const { id, ...rest } = body as { id?: string; name?: unknown; layout?: unknown; default_style?: unknown }
+  const { id, ...rest } = body as { id?: string; name?: unknown; root?: unknown }
   if (!id?.trim()) return NextResponse.json({ error: 'id is required' }, { status: 400 })
 
-  // Cheap synchronous checks first so an invalid name/default_style 400s immediately instead of
-  // paying for the layout-change-in-use lookup below on a request that's invalid anyway.
+  // Cheap synchronous checks first so an invalid name/root shape 400s immediately instead of
+  // paying for the leaf-kind-change-in-use lookup below on a request that's invalid anyway.
   const fields: Record<string, unknown> = { updated_at: new Date().toISOString() }
   if (rest.name !== undefined) {
     if (typeof rest.name !== 'string' || !rest.name.trim()) {
@@ -88,30 +97,27 @@ export async function PATCH(req: NextRequest) {
     }
     fields.name = rest.name.trim()
   }
-  if (rest.default_style !== undefined) {
-    if (!isValidStyle(rest.default_style)) {
-      return NextResponse.json({ error: 'default_style has unknown keys' }, { status: 400 })
-    }
-    fields.default_style = rest.default_style
-  }
-  if (rest.layout !== undefined) {
-    if (typeof rest.layout !== 'string' || !(LAYOUTS as readonly string[]).includes(rest.layout)) {
-      return NextResponse.json({ error: 'layout must be a valid layout kind' }, { status: 400 })
+  if (rest.root !== undefined) {
+    if (!isValidSectionRoot(rest.root)) {
+      return NextResponse.json({ error: 'root must be a valid section tree with unique leaf ids, percentages summing to 100 per split' }, { status: 400 })
     }
 
-    const { data: current } = await db.from('presentation_templates').select('layout').eq('id', id).maybeSingle()
-    if (current && current.layout !== rest.layout) {
-      const result = await findReferencingTopics(db, id)
-      if ('error' in result) return NextResponse.json({ error: result.error }, { status: 500 })
-      if (result.topics.length > 0) {
-        return NextResponse.json(
-          { error: `Changing layout would affect presentations already using this template: ${result.topics.join(', ')}` },
-          { status: 409 },
-        )
+    const { data: current } = await db.from('presentation_templates').select('root').eq('id', id).maybeSingle()
+    if (current?.root) {
+      const changedRefs = diffBlockKinds(current.root as SectionNode, rest.root)
+      if (changedRefs.length > 0) {
+        const result = await findTopicsUsingBlocks(db, id, changedRefs)
+        if ('error' in result) return NextResponse.json({ error: result.error }, { status: 500 })
+        if (result.topics.length > 0) {
+          return NextResponse.json(
+            { error: `Changing these sections' kind would affect presentations already using them: ${result.topics.join(', ')}` },
+            { status: 409 },
+          )
+        }
       }
     }
 
-    fields.layout = rest.layout
+    fields.root = rest.root
   }
 
   const { data, error } = await db.from('presentation_templates').update(fields).eq('id', id).select().maybeSingle()

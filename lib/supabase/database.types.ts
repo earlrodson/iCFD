@@ -671,28 +671,25 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string | null
-          default_style: Json
           id: string
-          layout: string
           name: string
+          root: Json
           updated_at: string
         }
         Insert: {
           created_at?: string
           created_by?: string | null
-          default_style?: Json
           id?: string
-          layout: string
           name: string
+          root: Json
           updated_at?: string
         }
         Update: {
           created_at?: string
           created_by?: string | null
-          default_style?: Json
           id?: string
-          layout?: string
           name?: string
+          root?: Json
           updated_at?: string
         }
         Relationships: [

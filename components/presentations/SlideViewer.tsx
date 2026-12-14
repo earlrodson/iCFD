@@ -1,91 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CaretLeft, CaretRight, ArrowsOut, ArrowsIn, NotePencil } from '@phosphor-icons/react'
+import { createPortal } from 'react-dom'
+import { CaretLeft, CaretRight, ArrowsOut, ArrowsIn, NotePencil, MonitorPlay } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
-import { mergeStyle } from '@/lib/presentations/mergeStyle'
-import { LAYOUT_FIELDS, type Layout, type Page, type PresentationTemplate, type Style } from '@/lib/presentations/types'
-
-const FONT_FAMILY_CLASS: Record<NonNullable<Style['font_family']>, string> = {
-  sans: 'font-sans', serif: 'font-serif', mono: 'font-mono',
-}
-const HEADING_SIZE_CLASS: Record<NonNullable<Style['heading_font_size']>, string> = {
-  sm: 'text-lg', md: 'text-xl', lg: 'text-2xl', xl: 'text-4xl',
-}
-const BODY_SIZE_CLASS: Record<NonNullable<Style['body_font_size']>, string> = {
-  sm: 'text-sm', md: 'text-base', lg: 'text-lg',
-}
-const TEXT_ALIGN_CLASS: Record<NonNullable<Style['text_align']>, string> = {
-  left: 'text-left', center: 'text-center', right: 'text-right',
-}
-
-function boxToCss(box: Style['padding']): string | undefined {
-  if (!box) return undefined
-  return `${box.top}px ${box.right}px ${box.bottom}px ${box.left}px`
-}
-
-function PageContentView({ page, layout, style, fullscreen }: { page: Page; layout: Layout; style: Style; fullscreen: boolean }) {
-  const headingClass = cn('font-bold mb-4', HEADING_SIZE_CLASS[style.heading_font_size ?? (fullscreen ? 'xl' : 'md')])
-  const bodyClass = cn('leading-relaxed', BODY_SIZE_CLASS[style.body_font_size ?? (fullscreen ? 'lg' : 'sm')])
-  const { content } = page
-  const fields = LAYOUT_FIELDS[layout] ?? LAYOUT_FIELDS['title-bullets']
-  const show = (field: keyof typeof content) => fields.includes(field)
-
-  switch (layout) {
-    case 'title-only':
-      return show('heading') && content.heading ? <h2 className={headingClass}>{content.heading}</h2> : null
-    case 'quote':
-      return (
-        <blockquote className={cn('italic', bodyClass)}>
-          “{show('quote') && content.quote}”
-          {show('attribution') && content.attribution && <footer className="mt-3 not-italic text-sm opacity-70">— {content.attribution}</footer>}
-        </blockquote>
-      )
-    case 'full-image':
-      return (
-        <div className="flex flex-col gap-3">
-          {show('heading') && content.heading && <h2 className={headingClass}>{content.heading}</h2>}
-          {show('image_url') && content.image_url && (
-            // eslint-disable-next-line @next/next/no-img-element -- arbitrary admin-authored URL, not a static/optimizable asset
-            <img src={content.image_url} alt={content.heading ?? ''} className="max-h-[60vh] w-full rounded-xl object-contain" />
-          )}
-        </div>
-      )
-    case 'title-body':
-      return (
-        <div>
-          {show('heading') && content.heading && <h2 className={headingClass}>{content.heading}</h2>}
-          {show('body') && content.body && <p className={bodyClass}>{content.body}</p>}
-        </div>
-      )
-    case 'two-column':
-      return (
-        <div>
-          {show('heading') && content.heading && <h2 className={headingClass}>{content.heading}</h2>}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {show('bullets') && content.bullets && content.bullets.length > 0 && (
-              <ul className={cn('list-disc pl-5 space-y-2', bodyClass)}>
-                {content.bullets.map((b, i) => <li key={i}>{b}</li>)}
-              </ul>
-            )}
-            {show('body') && content.body && <p className={bodyClass}>{content.body}</p>}
-          </div>
-        </div>
-      )
-    case 'title-bullets':
-    default:
-      return (
-        <div>
-          {show('heading') && content.heading && <h2 className={headingClass}>{content.heading}</h2>}
-          {show('bullets') && content.bullets && content.bullets.length > 0 && (
-            <ul className={cn('list-disc pl-5', fullscreen ? 'space-y-4' : 'space-y-2.5')}>
-              {content.bullets.map((b, i) => <li key={i} className={bodyClass}>{b}</li>)}
-            </ul>
-          )}
-        </div>
-      )
-  }
-}
+import { SectionRootDisplay } from './SectionDisplay'
+import { usePresenterWindow } from './usePresenterWindow'
+import type { Page, PresentationTemplate } from '@/lib/presentations/types'
 
 // Two-phase (entering -> settled) manual transition, since this project has no animation
 // plugin installed — "entering" classes are applied on mount, then removed a frame later so
@@ -110,8 +31,10 @@ export default function SlideViewer({
   const [entering, setEntering] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const page = pages[index]
-  const template = page ? templates[page.template_id] : undefined
-  const style = mergeStyle(template?.default_style, page?.style)
+  // A page either references a template by id, or carries its own inline `root` tree (no
+  // template) — synthesize the same shape SectionRootDisplay expects either way.
+  const template = page ? (page.template_id ? templates[page.template_id] : page.root ? { root: page.root } : undefined) : undefined
+  const presenter = usePresenterWindow('Presenter notes')
 
   useEffect(() => {
     if ((page?.transition ?? 'none') === 'none') return
@@ -164,33 +87,54 @@ export default function SlideViewer({
     >
       <div
         key={index}
-        style={{
-          backgroundColor: style.background_color,
-          color: style.text_color,
-          padding: boxToCss(style.padding),
-          margin: boxToCss(style.margin),
-        }}
         className={cn(
-          'relative rounded-2xl border border-border bg-card p-8 min-h-[320px] flex flex-col justify-center shadow-sm',
+          'relative flex rounded-2xl border border-border bg-card p-8 min-h-[320px] shadow-sm',
           isFullscreen && 'min-h-[60vh] p-16',
-          FONT_FAMILY_CLASS[style.font_family ?? 'sans'],
-          TEXT_ALIGN_CLASS[style.text_align ?? 'left'],
           transitionClass,
         )}
       >
-        <button
-          onClick={toggleFullscreen}
-          className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-        >
-          {isFullscreen ? <ArrowsIn weight="light" size={16} /> : <ArrowsOut weight="light" size={16} />}
-        </button>
+        <div className="absolute right-4 top-4 flex items-center gap-1">
+          {presenterMode && (
+            <button
+              onClick={() => (presenter.popup ? presenter.close() : presenter.open())}
+              className={cn(
+                'flex h-8 w-8 items-center justify-center rounded-lg transition-colors',
+                presenter.popup ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+              title={presenter.popup ? 'Close presenter view' : 'Open presenter view (speaker notes, separate window)'}
+            >
+              <MonitorPlay weight="light" size={16} />
+            </button>
+          )}
+          <button
+            onClick={toggleFullscreen}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+          >
+            {isFullscreen ? <ArrowsIn weight="light" size={16} /> : <ArrowsOut weight="light" size={16} />}
+          </button>
+        </div>
 
-        <PageContentView page={page} layout={template?.layout ?? 'title-bullets'} style={style} fullscreen={isFullscreen} />
+        {template ? (
+          <div className="min-w-0 flex-1">
+            <SectionRootDisplay template={template} page={page} fullscreen={isFullscreen} />
+          </div>
+        ) : (
+          <p className="flex-1 text-center text-sm text-muted-foreground">This page&apos;s template no longer exists.</p>
+        )}
       </div>
 
-      {presenterMode && page.notes && (
-        <div className="rounded-xl border border-dashed border-border bg-muted/40 p-3">
+      {presenterMode && page.notes && !presenter.popup && (
+        <div
+          className={cn(
+            isFullscreen
+              // A fixed overlay, not inline flow — in fullscreen the slide card alone
+              // (min-h-[60vh] + p-16) can push inline content below the visible viewport with
+              // no scroll container, silently hiding the notes panel entirely.
+              ? 'fixed inset-x-6 bottom-6 z-10 max-h-[30vh] overflow-y-auto rounded-xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur'
+              : 'rounded-xl border border-dashed border-border bg-muted/40 p-3',
+          )}
+        >
           <button
             onClick={() => setNotesOpen((v) => !v)}
             className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
@@ -236,6 +180,35 @@ export default function SlideViewer({
       <p className="text-center text-xs text-muted-foreground">
         {index + 1} / {pages.length}
       </p>
+
+      {presenter.popup && presenter.container && createPortal(
+        <div className="flex min-h-screen flex-col gap-3 bg-background p-4 text-foreground">
+          <p className="text-xs font-semibold text-muted-foreground">Presenter view — slide {index + 1} / {pages.length}</p>
+          <div className="flex-1 overflow-y-auto rounded-xl border border-border bg-muted/30 p-4">
+            <p className="mb-2 text-sm font-semibold text-foreground">Speaker notes</p>
+            <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+              {page.notes || 'No notes for this slide.'}
+            </p>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              onClick={() => setIndex((i) => Math.max(i - 1, 0))}
+              disabled={index === 0}
+              className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-40 transition-colors"
+            >
+              <CaretLeft weight="light" size={15} /> Prev
+            </button>
+            <button
+              onClick={() => setIndex((i) => Math.min(i + 1, pages.length - 1))}
+              disabled={index === pages.length - 1}
+              className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-40 transition-colors"
+            >
+              Next <CaretRight weight="light" size={15} />
+            </button>
+          </div>
+        </div>,
+        presenter.container,
+      )}
     </div>
   )
 }

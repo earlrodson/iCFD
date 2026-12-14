@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isValidPages } from '@/lib/presentations/validate'
-import type { Layout } from '@/lib/presentations/types'
+import { collectLeaves } from '@/lib/presentations/sections'
+import type { SectionLeaf, SectionNode } from '@/lib/presentations/types'
 
 type PresentationRole = 'admin' | 'editor' | 'presenter'
 
@@ -12,7 +13,7 @@ async function getAdminClient(allowedRoles: PresentationRole[]): Promise<Supabas
     const { data: { user } } = await client.auth.getUser()
     if (!user) return null
     const { data } = await client.from('admins').select('user_id, role').eq('user_id', user.id).maybeSingle()
-    if (!data || !allowedRoles.includes(data.role as PresentationRole)) return null
+    if (!data || (data.role !== 'superadmin' && !allowedRoles.includes(data.role as PresentationRole))) return null
     return client
   } catch {
     return null
@@ -20,11 +21,13 @@ async function getAdminClient(allowedRoles: PresentationRole[]): Promise<Supabas
 }
 
 async function validatePages(db: SupabaseClient, pages: unknown): Promise<string | null> {
-  const { data: templates } = await db.from('presentation_templates').select('id, layout')
+  const { data: templates } = await db.from('presentation_templates').select('id, root')
   const knownIds = new Set((templates ?? []).map((t) => t.id as string))
-  const layoutsById = new Map((templates ?? []).map((t) => [t.id as string, t.layout as Layout]))
-  if (!isValidPages(pages, knownIds, layoutsById)) {
-    return 'pages must be a non-empty array of {template_id (an existing template), content: object with required fields for that template\'s layout, notes?: string, style?: object, transition?: none|fade|slide|zoom}'
+  const leavesById = new Map<string, Map<string, SectionLeaf>>(
+    (templates ?? []).map((t) => [t.id as string, collectLeaves(t.root as SectionNode)]),
+  )
+  if (!isValidPages(pages, knownIds, leavesById)) {
+    return 'pages must be a non-empty array of {template_id (an existing template), leaves: object keyed by leaf id with {content matching that leaf\'s kind, style?: object}, notes?: string, transition?: none|fade|slide|zoom}, with every required leaf non-empty'
   }
   return null
 }

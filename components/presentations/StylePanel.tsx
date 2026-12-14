@@ -1,6 +1,6 @@
 'use client'
 
-import { FONT_FAMILIES, FONT_SIZES, TEXT_ALIGNS, type BoxSpacing, type Style } from '@/lib/presentations/types'
+import { FONT_FAMILIES, MAX_FONT_SIZE_PX, MIN_FONT_SIZE_PX, TEXT_ALIGNS, type BoxSpacing, type Style } from '@/lib/presentations/types'
 
 const SPACING_SIDES: (keyof BoxSpacing)[] = ['top', 'right', 'bottom', 'left']
 
@@ -20,8 +20,8 @@ function SpacingInputs({
 
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-muted-foreground">{label} (px)</label>
-      <div className="grid grid-cols-4 gap-1.5">
+      <label className="mb-1 block text-[11px] font-medium text-muted-foreground">{label} (px)</label>
+      <div className="grid grid-cols-4 gap-1">
         {SPACING_SIDES.map((side) => (
           <input
             key={side}
@@ -31,7 +31,7 @@ function SpacingInputs({
             placeholder={String(inherited?.[side] ?? 0)}
             onChange={(e) => setSide(side, e.target.value)}
             title={side}
-            className="field px-2 py-1.5 text-xs"
+            className="field px-1.5 py-1 text-xs"
           />
         ))}
       </div>
@@ -54,14 +54,14 @@ export default function StylePanel({
   }
 
   return (
-    <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/30 p-3">
+    <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted/30 p-2">
       <div>
-        <label className="mb-1 block text-xs font-medium text-muted-foreground">Background color</label>
+        <label className="mb-1 block text-xs font-medium text-muted-foreground">Background</label>
         <input
           type="color"
           value={value.background_color ?? inheritedFrom?.background_color ?? '#ffffff'}
           onChange={(e) => set('background_color', e.target.value)}
-          className="h-8 w-full rounded-lg border border-border"
+          className="h-7 w-full rounded-lg border border-border"
         />
       </div>
       <div>
@@ -70,33 +70,22 @@ export default function StylePanel({
           type="color"
           value={value.text_color ?? inheritedFrom?.text_color ?? '#000000'}
           onChange={(e) => set('text_color', e.target.value)}
-          className="h-8 w-full rounded-lg border border-border"
+          className="h-7 w-full rounded-lg border border-border"
         />
       </div>
 
       <div>
-        <label className="mb-1 block text-xs font-medium text-muted-foreground">Heading size</label>
-        <select
-          value={value.heading_font_size ?? ''}
-          onChange={(e) => set('heading_font_size', e.target.value ? (e.target.value as Style['heading_font_size']) : undefined)}
+        <label className="mb-1 block text-xs font-medium text-muted-foreground">Font size (px)</label>
+        <input
+          type="number"
+          min={MIN_FONT_SIZE_PX}
+          max={MAX_FONT_SIZE_PX}
+          value={value.font_size_px ?? ''}
+          placeholder={String(inheritedFrom?.font_size_px ?? 18)}
+          onChange={(e) => set('font_size_px', e.target.value ? Number(e.target.value) : undefined)}
           className="field text-xs"
-        >
-          <option value="">{inheritedFrom?.heading_font_size ?? 'md'} (inherited)</option>
-          {FONT_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+        />
       </div>
-      <div>
-        <label className="mb-1 block text-xs font-medium text-muted-foreground">Body size</label>
-        <select
-          value={value.body_font_size ?? ''}
-          onChange={(e) => set('body_font_size', e.target.value ? (e.target.value as Style['body_font_size']) : undefined)}
-          className="field text-xs"
-        >
-          <option value="">{inheritedFrom?.body_font_size ?? 'sm'} (inherited)</option>
-          {FONT_SIZES.filter((s) => s !== 'xl').map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
-      </div>
-
       <div>
         <label className="mb-1 block text-xs font-medium text-muted-foreground">Font family</label>
         <select
@@ -120,8 +109,13 @@ export default function StylePanel({
         </select>
       </div>
 
-      <SpacingInputs label="Padding" value={value.padding} inherited={inheritedFrom?.padding} onChange={(v) => set('padding', v)} />
-      <SpacingInputs label="Margin" value={value.margin} inherited={inheritedFrom?.margin} onChange={(v) => set('margin', v)} />
+      <details className="col-span-2">
+        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Spacing</summary>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <SpacingInputs label="Padding" value={value.padding} inherited={inheritedFrom?.padding} onChange={(v) => set('padding', v)} />
+          <SpacingInputs label="Margin" value={value.margin} inherited={inheritedFrom?.margin} onChange={(v) => set('margin', v)} />
+        </div>
+      </details>
     </div>
   )
 }

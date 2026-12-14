@@ -1,24 +1,37 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Lock, List, X } from '@phosphor-icons/react'
+import { Lock, List, X, CaretDown } from '@phosphor-icons/react'
 import { getUser } from '@/lib/supabase/auth'
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
 import { RoleContext, type AdminRole } from './role-context'
 
+type AdminTab = {
+  label: string
+  href: string
+  roles: readonly string[]
+  children?: readonly { label: string; href: string }[]
+}
+
 // Tabs visible to each role
-const ADMIN_TABS = [
+const ADMIN_TABS: AdminTab[] = [
   { label: 'Config',       href: '/admin',              roles: ['admin'] },
   { label: 'Topics',       href: '/admin/topics',        roles: ['admin', 'editor'] },
   { label: 'Translations', href: '/admin/translations',  roles: ['admin', 'editor'] },
   { label: 'Submissions',  href: '/admin/submissions',   roles: ['admin', 'editor'] },
   { label: 'Paths',        href: '/admin/paths',         roles: ['admin'] },
   { label: 'Quiz',         href: '/admin/quiz',          roles: ['admin', 'editor'] },
-  { label: 'Presentations', href: '/admin/presentations', roles: ['admin', 'presenter'] },
-  { label: 'Pres. Templates', href: '/admin/presentation-templates', roles: ['admin', 'presenter'] },
+  {
+    label: 'Presentations', href: '/admin/presentations', roles: ['admin', 'presenter'],
+    children: [
+      { label: 'Presentations', href: '/admin/presentations' },
+      { label: 'Templates',     href: '/admin/presentation-templates' },
+    ],
+  },
   { label: 'Certificates', href: '/admin/certificates',  roles: ['admin'] },
   { label: 'References',   href: '/admin/references',    roles: ['admin'] },
   { label: 'Glossary',      href: '/admin/glossary',       roles: ['admin'] },
@@ -30,13 +43,25 @@ const ADMIN_TABS = [
   { label: 'Testing',      href: '/admin/testing',       roles: ['admin'] },
   { label: 'Organization', href: '/admin/organization',  roles: ['admin'] },
   { label: 'Boards',       href: '/admin/boards',        roles: ['admin'] },
-] as const
+]
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<'loading' | 'denied' | 'ok'>('loading')
   const [role, setRole]     = useState<AdminRole>('editor')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [openSubmenu, setOpenSubmenu] = useState<string | null>(null)
+  const [submenuPos, setSubmenuPos] = useState<{ left: number; top: number } | null>(null)
+  const submenuButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const pathname = usePathname()
+
+  function openSubmenuFor(href: string) {
+    const button = submenuButtonRefs.current[href]
+    if (button) {
+      const rect = button.getBoundingClientRect()
+      setSubmenuPos({ left: rect.left, top: rect.bottom })
+    }
+    setOpenSubmenu(href)
+  }
 
   useEffect(() => {
     async function check() {
@@ -55,7 +80,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     check()
   }, [])
 
-  useEffect(() => { setMenuOpen(false) }, [pathname])
+  useEffect(() => { setMenuOpen(false); setOpenSubmenu(null) }, [pathname])
 
   if (status === 'loading') {
     return (
@@ -85,6 +110,61 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {/* Desktop: scrollable tab row */}
             <div className="hidden sm:flex gap-1 overflow-x-auto no-scrollbar">
               {visibleTabs.map((tab) => {
+                if (tab.children) {
+                  const childActive = tab.children.some((c) => pathname.startsWith(c.href))
+                  const isOpen = openSubmenu === tab.href
+                  return (
+                    <div
+                      key={tab.href}
+                      className="relative"
+                      onMouseEnter={() => openSubmenuFor(tab.href)}
+                      onMouseLeave={() => setOpenSubmenu(null)}
+                    >
+                      <button
+                        ref={(el) => { submenuButtonRefs.current[tab.href] = el }}
+                        type="button"
+                        onClick={() => (isOpen ? setOpenSubmenu(null) : openSubmenuFor(tab.href))}
+                        className={cn(
+                          'flex shrink-0 items-center gap-1 px-4 py-3 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap',
+                          childActive
+                            ? 'border-primary text-primary'
+                            : 'border-transparent text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        {tab.label}
+                        <CaretDown weight="bold" size={10} />
+                      </button>
+                      {isOpen && submenuPos && typeof document !== 'undefined' && createPortal(
+                        <div
+                          className="fixed z-40 min-w-[10rem] rounded-lg border border-border bg-card py-1 shadow-lg"
+                          style={{ left: submenuPos.left, top: submenuPos.top }}
+                          onMouseEnter={() => openSubmenuFor(tab.href)}
+                          onMouseLeave={() => setOpenSubmenu(null)}
+                        >
+                          {tab.children.map((child) => {
+                            const childIsActive = pathname.startsWith(child.href)
+                            return (
+                              <Link
+                                key={child.href}
+                                href={child.href}
+                                className={cn(
+                                  'block px-3 py-2 text-sm whitespace-nowrap transition-colors',
+                                  childIsActive
+                                    ? 'text-primary bg-primary/8'
+                                    : 'text-muted-foreground hover:text-foreground hover:bg-muted',
+                                )}
+                              >
+                                {child.label}
+                              </Link>
+                            )
+                          })}
+                        </div>,
+                        document.body,
+                      )}
+                    </div>
+                  )
+                }
+
                 const active = tab.href === '/admin'
                   ? pathname === '/admin'
                   : pathname.startsWith(tab.href)
@@ -108,9 +188,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {/* Mobile: active label + hamburger */}
             <div className="flex sm:hidden items-center justify-between py-3">
               <span className="text-sm font-semibold text-foreground">
-                {visibleTabs.find((t) =>
-                  t.href === '/admin' ? pathname === '/admin' : pathname.startsWith(t.href)
-                )?.label ?? 'Admin'}
+                {(() => {
+                  for (const tab of visibleTabs) {
+                    const child = tab.children?.find((c) => pathname.startsWith(c.href))
+                    if (child) return child.label
+                    if (tab.href === '/admin' ? pathname === '/admin' : pathname.startsWith(tab.href)) return tab.label
+                  }
+                  return 'Admin'
+                })()}
               </span>
               <button
                 onClick={() => setMenuOpen((o) => !o)}
@@ -125,6 +210,33 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {menuOpen && (
               <div className="sm:hidden border-t border-border pb-2">
                 {visibleTabs.map((tab) => {
+                  if (tab.children) {
+                    return (
+                      <div key={tab.href}>
+                        <div className="px-2 pt-2.5 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          {tab.label}
+                        </div>
+                        {tab.children.map((child) => {
+                          const childIsActive = pathname.startsWith(child.href)
+                          return (
+                            <Link
+                              key={child.href}
+                              href={child.href}
+                              className={cn(
+                                'block px-4 py-2.5 text-sm font-medium rounded-xl transition-colors',
+                                childIsActive
+                                  ? 'text-primary bg-primary/8'
+                                  : 'text-muted-foreground hover:text-foreground hover:bg-muted',
+                              )}
+                            >
+                              {child.label}
+                            </Link>
+                          )
+                        })}
+                      </div>
+                    )
+                  }
+
                   const active = tab.href === '/admin'
                     ? pathname === '/admin'
                     : pathname.startsWith(tab.href)

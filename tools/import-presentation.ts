@@ -10,6 +10,9 @@
  */
 import { readFileSync } from 'fs'
 import { getSupabaseAdmin } from '../scripts/lib/supabase-admin.mjs'
+import { collectLeaves } from '../lib/presentations/sections'
+import { isValidPages } from '../lib/presentations/validate'
+import type { Page, SectionLeaf, SectionNode } from '../lib/presentations/types'
 
 const [, , inputPath, ...flags] = process.argv
 const dryRun = flags.includes('--dry-run')
@@ -18,34 +21,23 @@ if (!inputPath) {
   process.exit(1)
 }
 
-type Page = { template_id: string; content: Record<string, unknown>; notes?: string; style?: Record<string, unknown>; transition?: string }
 type Presentation = { topic_id: string; pages: Page[] }
 
 const presentation = JSON.parse(readFileSync(inputPath, 'utf8')) as Presentation
 if (!presentation.topic_id) throw new Error(`${inputPath} has no topic_id`)
-if (!Array.isArray(presentation.pages) || presentation.pages.length === 0) {
-  throw new Error(`${inputPath} has no non-empty pages array`)
-}
-presentation.pages.forEach((p, i) => {
-  if (!p.template_id) throw new Error(`${inputPath} page ${i} has no template_id`)
-  if (typeof p.content !== 'object' || p.content === null || Array.isArray(p.content)) {
-    throw new Error(`${inputPath} page ${i} content must be an object`)
-  }
-  if (p.content.bullets !== undefined && !Array.isArray(p.content.bullets)) {
-    throw new Error(`${inputPath} page ${i} content.bullets must be an array of strings`)
-  }
-})
 
 const supabase = getSupabaseAdmin()
 
-const { data: templates, error: templatesError } = await supabase.from('presentation_templates').select('id')
+const { data: templates, error: templatesError } = await supabase.from('presentation_templates').select('id, root')
 if (templatesError) throw new Error(`failed to fetch presentation_templates: ${templatesError.message}`)
 const knownTemplateIds = new Set((templates ?? []).map((t) => t.id as string))
-presentation.pages.forEach((p, i) => {
-  if (!knownTemplateIds.has(p.template_id)) {
-    throw new Error(`${inputPath} page ${i} references unknown template_id "${p.template_id}"`)
-  }
-})
+const leavesById = new Map<string, Map<string, SectionLeaf>>(
+  (templates ?? []).map((t) => [t.id as string, collectLeaves(t.root as SectionNode)]),
+)
+
+if (!isValidPages(presentation.pages, knownTemplateIds, leavesById)) {
+  throw new Error(`${inputPath} has an invalid pages array — each page needs an existing template_id, a leaves map keyed by that template's leaf ids with content matching each leaf's kind, and every required leaf non-empty`)
+}
 
 console.log(`\nImporting presentation: ${presentation.topic_id} (${presentation.pages.length} pages)${dryRun ? ' (dry run)' : ''}\n`)
 

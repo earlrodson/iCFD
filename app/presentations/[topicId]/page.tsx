@@ -49,8 +49,10 @@ export default function PresentationPage() {
       if (!presentation) { setStatus('not-found'); return }
 
       const loadedPages = presentation.pages as unknown as Page[]
-      const templateIds = [...new Set(loadedPages.map((p) => p.template_id))]
-      const { data: templateRows } = await supabase.from('presentation_templates').select('*').in('id', templateIds)
+      const templateIds = [...new Set(loadedPages.map((p) => p.template_id).filter((id): id is string => Boolean(id)))]
+      const { data: templateRows } = templateIds.length > 0
+        ? await supabase.from('presentation_templates').select('*').in('id', templateIds)
+        : { data: [] }
       const templateMap: Record<string, PresentationTemplate> = {}
       for (const t of (templateRows ?? []) as unknown as PresentationTemplate[]) templateMap[t.id] = t
 

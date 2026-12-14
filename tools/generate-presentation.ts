@@ -17,7 +17,7 @@
 import { join } from 'path'
 import { mkdirSync, writeFileSync } from 'fs'
 import { getSupabaseAdmin } from '../scripts/lib/supabase-admin.mjs'
-import { DEFAULT_TEMPLATE_ID } from '../lib/presentations/types'
+import { DEFAULT_TEMPLATE_HEADER_LEAF_ID, DEFAULT_TEMPLATE_BODY_LEAF_ID, DEFAULT_TEMPLATE_ID } from '../lib/presentations/types'
 
 const ROOT = join(import.meta.dir, '..')
 const OLLAMA_CHAT_URL = 'http://localhost:11434/api/chat'
@@ -86,12 +86,19 @@ async function callModel(prompt: string): Promise<unknown> {
 }
 
 type SlideContent = { heading: string; bullets: string[] }
-type Page = { template_id: string; content: SlideContent }
+type Page = {
+  template_id: string
+  // Block id equals its leaf id for these single-block default-template leaves, matching
+  // lib/presentations/sections.ts's defaultLeaf() convention.
+  leaves: Record<string, { blocks: Record<string, { content: { kind: 'text'; value: string } | { kind: 'bullets'; items: string[] } }> }>
+}
 
-// Generation always targets DEFAULT_TEMPLATE_ID's layout ("Title + Bullets", seeded by
-// supabase/migrations/20261025213000_presentation_templates.sql) — the model never chooses a
-// template (see docs/specifications/presentation-template-builder.md's logged open decision on
-// generation + template choice).
+// Generation always targets DEFAULT_TEMPLATE_ID's fixed section tree (3 full-width rows: header=
+// text required, body=bullets required, footer=text not required — seeded by
+// supabase/migrations/20261025213000_presentation_templates.sql, backfilled to this shape by
+// 20261026100100_presentation_sections_backfill.sql) — the model never chooses a template or
+// section structure, only drafts heading/bullets text, per the pinned-default-template decision in
+// docs/specifications/presentation-modular-section-templates.md.
 
 console.log(`\nGenerating presentation for topic: "${topicId}"\n`)
 
@@ -141,7 +148,13 @@ if (!Array.isArray(slides) || slides.length === 0) {
   throw new Error(`Model did not return a non-empty "slides" array:\n${JSON.stringify(result).slice(0, 500)}`)
 }
 
-const pages: Page[] = slides.map((content) => ({ template_id: DEFAULT_TEMPLATE_ID, content }))
+const pages: Page[] = slides.map((content) => ({
+  template_id: DEFAULT_TEMPLATE_ID,
+  leaves: {
+    [DEFAULT_TEMPLATE_HEADER_LEAF_ID]: { blocks: { [DEFAULT_TEMPLATE_HEADER_LEAF_ID]: { content: { kind: 'text', value: content.heading } } } },
+    [DEFAULT_TEMPLATE_BODY_LEAF_ID]: { blocks: { [DEFAULT_TEMPLATE_BODY_LEAF_ID]: { content: { kind: 'bullets', items: content.bullets } } } },
+  },
+}))
 
 console.log(`  Generated ${pages.length} pages`)
 

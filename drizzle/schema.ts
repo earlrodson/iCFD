@@ -670,15 +670,16 @@ export const boardMembers = pgTable('board_members', {
 // ── Admin & moderation tables ─────────────────────────────────────────────────
 
 /**
- * Reusable presentation page layouts (heading+bullets, quote, full-image, etc.) with a default
- * style. Admin/presenter authored and consumed only by the admin UI and the (admin-only)
- * presentation viewer — never shown to a wider audience.
+ * Reusable presentation layouts, built as a single section tree with no fixed roles — a template
+ * is either one content leaf (text/bullets/image/quote) or a split, recursively, with each split
+ * child sized by a free-form percentage (children of one split always sum to 100).
+ * Admin/presenter authored and consumed only by the admin UI and the (admin-only) presentation
+ * viewer — never shown to a wider audience. See lib/presentations/types.ts for the tree shape.
  */
 export const presentationTemplates = pgTable('presentation_templates', {
   id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
   name: text('name').notNull(),
-  layout: text('layout').notNull(),
-  default_style: jsonb('default_style').default({}).notNull(),
+  root: jsonb('root').notNull(),
   created_by: uuid('created_by'),
   created_at: timestamp('created_at', { withTimezone: true })
     .default(sql`now()`)
@@ -689,7 +690,8 @@ export const presentationTemplates = pgTable('presentation_templates', {
 })
 
 /**
- * Per-topic presentations, built from pages that each pick a presentation_templates layout.
+ * Per-topic presentations, built from pages that each pick a presentation_templates section tree
+ * and supply content per leaf (`pages[].leaves`, keyed by leaf id).
  * Viewing is restricted to CFD member admins via RLS; writes are restricted to
  * admins/presenters via the admin API.
  */
