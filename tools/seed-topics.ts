@@ -31,6 +31,18 @@ if (!topicIds.length) {
   process.exit(1)
 }
 
+// jsonb columns (scripture, objections, etc.) round-trip through Postgres
+// with object keys reordered, so a raw JSON.stringify comparison never
+// settles to "unchanged" for those fields. Sort keys recursively before
+// comparing.
+function canon(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canon)
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])]))
+  }
+  return v
+}
+
 const supabase = getSupabaseAdmin()
 let changed = 0
 let unchanged = 0
@@ -45,7 +57,7 @@ for (const topicId of topicIds) {
       'category,title,question,answer,answer_full,scripture,catechism,church_fathers,objections,tags,difficulty,related_topics,citations,published,translation_source',
     ).eq('id', topicId).eq('lang', lang).maybeSingle()
 
-    const isSame = existing && JSON.stringify(existing) === JSON.stringify(fields)
+    const isSame = existing && JSON.stringify(canon(existing)) === JSON.stringify(canon(fields))
     if (isSame) { unchanged++; console.log(`  = ${topicId} (${lang}) unchanged`); continue }
 
     changed++
