@@ -99,4 +99,20 @@ describe('useSearchStore.getFilteredTopics', () => {
     expect(filtered).toHaveLength(1)
     expect(filtered[0].id).toBe('papacy-authority')
   })
+
+  it('preserves MiniSearch relevance order instead of re-sorting back to topics\' input order', async () => {
+    const { useSearchStore } = await import('@/store/useSearchStore')
+    const { result } = renderHook(() => useSearchStore())
+
+    // `topics` above is ordered baptism-necessity, papacy-authority, mary-intercession — a
+    // relevance ranking that puts the LAST one first must not get flipped back to that order.
+    act(() => {
+      useSearchStore.setState({
+        query: 'mary',
+        results: ['mary-intercession', 'baptism-necessity', 'papacy-authority'],
+      })
+    })
+    const filtered = result.current.getFilteredTopics(topics)
+    expect(filtered.map((t) => t.id)).toEqual(['mary-intercession', 'baptism-necessity', 'papacy-authority'])
+  })
 })
