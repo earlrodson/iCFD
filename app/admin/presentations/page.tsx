@@ -12,12 +12,12 @@ import StylePanel from '@/components/presentations/StylePanel'
 import SectionTreeEditor from '@/components/presentations/SectionTreeEditor'
 import ComponentPalette from '@/components/presentations/ComponentPalette'
 import {
-  addBlock, addSection, applySplit, collectLeaves, defaultLeaf, findParentSplit, removeBlock,
+  addBlock, addSection, applySplit, collectLeaves, defaultLeaf, findParentSplit, getNodeById, removeBlock,
   removeChildFromSplit, setChildSize, updateBlockInLeaf,
 } from '@/lib/presentations/sections'
 import { isContentComplete } from '@/lib/presentations/validate'
 import {
-  TRANSITIONS,
+  TRANSITIONS, isSectionLeaf,
   type Block, type BlockKind, type LeafContent, type Page, type PresentationTemplate,
   type SectionLeaf, type SectionNode, type SplitDirection, type Style, type Transition,
 } from '@/lib/presentations/types'
@@ -330,7 +330,20 @@ export default function PresentationsAdminPage() {
     selectPageLeaf(pi, null, null)
   }
   function onPageRemoveSection(pi: number, parentSplitId: string, leafId: string) {
-    updatePageRoot(pi, (root) => removeChildFromSplit(root, parentSplitId, leafId))
+    // When this removal collapses the split down to its one remaining sibling, that sibling is
+    // promoted and renamed to `parentSplitId` (see removeChildFromSplit) — follow its content
+    // over to the new id too, or it becomes unreachable in `leaves` under the old one.
+    setPages((prev) => prev.map((p, i) => {
+      if (i !== pi || !p.root) return p
+      const parent = getNodeById(p.root, parentSplitId)
+      const survivor = parent && !isSectionLeaf(parent) && parent.children.length === 2
+        ? parent.children.find((c) => c.node.id !== leafId)?.node.id
+        : undefined
+      const newRoot = removeChildFromSplit(p.root, parentSplitId, leafId)
+      if (!survivor || survivor === parentSplitId || !p.leaves[survivor]) return { ...p, root: newRoot }
+      const { [survivor]: movedContent, ...restLeaves } = p.leaves
+      return { ...p, root: newRoot, leaves: { ...restLeaves, [parentSplitId]: movedContent } }
+    }))
     selectPageLeaf(pi, null, null)
   }
   function onPageResize(pi: number, parentSplitId: string, leafId: string, size: number) {

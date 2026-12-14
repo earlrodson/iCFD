@@ -51,6 +51,21 @@ describe('splitting, merging, removing, resizing', () => {
     }
   })
 
+  it('applySplit preserves the original leaf\'s blocks on the first child instead of blanking it', () => {
+    const configured: SectionLeaf = {
+      id: 'section-1',
+      blocks: [{ id: 'section-1', kind: 'image', required: true, default_style: { text_color: '#fff' } }],
+    }
+    const root = applySplit(configured, 'section-1', 'column', [50, 50])
+    expect('children' in root).toBe(true)
+    if ('children' in root) {
+      const [first, second] = root.children.map((c) => c.node)
+      expect(first.id).toBe('section-1-0')
+      expect('blocks' in first && first.blocks).toEqual(configured.blocks)
+      expect('blocks' in second && second.blocks[0].kind).toBe('text')
+    }
+  })
+
   it('findParentSplit finds the split containing a child leaf, not the leaf itself', () => {
     const root = applySplit(leaf('section-1'), 'section-1', 'row', [50, 50])
     const childId = 'children' in root ? root.children[0].node.id : ''
@@ -167,6 +182,19 @@ describe('addSection', () => {
     expect('children' in root).toBe(true)
     if ('children' in root) {
       expect(root.children.map((c) => c.size)).toEqual([50, 50])
+    }
+  })
+
+  it('preserves a single configured leaf\'s blocks when "Add section" splits it', () => {
+    const configured: SectionLeaf = {
+      id: 'section-1',
+      blocks: [{ id: 'section-1', kind: 'bullets', required: true }],
+    }
+    const root = addSection(configured)
+    expect('children' in root).toBe(true)
+    if ('children' in root) {
+      const first = root.children[0].node
+      expect('blocks' in first && first.blocks).toEqual(configured.blocks)
     }
   })
 

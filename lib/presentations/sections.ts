@@ -78,13 +78,19 @@ export function collectLeaves(root: SectionNode): Map<string, SectionLeaf> {
   return leaves
 }
 
-// Turns a single leaf into a split with `sizes.length` children (each a fresh default leaf),
-// arranged in `direction`. `sizes` must sum to 100. Used by the template editor's "split" action.
+// Turns a single leaf into a split with `sizes.length` children, arranged in `direction`. The
+// first child keeps the original leaf's blocks (kind/required/default_style) under its new id, so
+// splitting a configured section doesn't silently blank it — the rest are fresh default leaves.
+// `sizes` must sum to 100. Used by the template editor's "split" action and by addSection() when
+// the root is still a single leaf.
 export function splitLeaf(leaf: SectionLeaf, direction: SplitDirection, sizes: number[]): SectionNode {
   return {
     id: leaf.id,
     direction,
-    children: sizes.map((size, i) => ({ size, node: defaultLeaf(`${leaf.id}-${i}`) })),
+    children: sizes.map((size, i) => ({
+      size,
+      node: i === 0 ? { ...leaf, id: `${leaf.id}-${i}` } : defaultLeaf(`${leaf.id}-${i}`),
+    })),
   }
 }
 
