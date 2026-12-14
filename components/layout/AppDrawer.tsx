@@ -170,6 +170,9 @@ export function AppDrawer({ open, onClose }: AppDrawerProps) {
           <NavItem href="/dedication" icon={<HandHeart weight="light" size={20} />} onClick={onClose}>
             Dedication &amp; Acknowledgments
           </NavItem>
+          <NavItem href="/privacy" icon={<ShieldCheck weight="light" size={20} />} onClick={onClose}>
+            Privacy Policy
+          </NavItem>
           {isAdmin && (
             <>
               <hr className="my-2 border-white/15" />
