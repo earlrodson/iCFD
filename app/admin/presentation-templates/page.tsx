@@ -8,8 +8,8 @@ import SectionTreeEditor from '@/components/presentations/SectionTreeEditor'
 import ComponentPalette from '@/components/presentations/ComponentPalette'
 import { SectionRootDisplay } from '@/components/presentations/SectionDisplay'
 import {
-  addBlock, addSection, applySplit, collectLeaves, defaultLeaf, findParentSplit, removeBlock,
-  removeChildFromSplit, setChildSize, updateBlockInLeaf,
+  addBlock, addSection, applySplit, collectLeaves, defaultLeaf, findParentSplit, newSectionLeafId,
+  removeBlock, removeChildFromSplit, setChildSize, updateBlockInLeaf,
 } from '@/lib/presentations/sections'
 import {
   type Block, type BlockKind, type PresentationTemplate, type SectionLeaf, type SectionNode, type SplitDirection,
@@ -139,12 +139,9 @@ export default function PresentationTemplatesAdminPage() {
   // (addSection() always seeds a default 'text' block; swap it to the kind that was dragged).
   function onDropNewSection(kind: BlockKind) {
     setForm((f) => {
-      const before = collectLeaves(f.root)
+      const newLeafId = newSectionLeafId(f.root)
       const afterRoot = addSection(f.root)
-      const afterLeaves = collectLeaves(afterRoot)
-      const newLeafId = [...afterLeaves.keys()].find((id) => !before.has(id))
-      if (!newLeafId) return { ...f, root: afterRoot }
-      const blockId = afterLeaves.get(newLeafId)!.blocks[0].id
+      const blockId = collectLeaves(afterRoot).get(newLeafId)!.blocks[0].id
       selectLeaf(newLeafId, null)
       return { ...f, root: updateBlockInLeaf(afterRoot, newLeafId, blockId, { kind }) }
     })
