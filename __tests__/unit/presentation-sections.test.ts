@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   addBlock, addSection, allNodeIds, applyMerge, applySplit, collectLeaves, defaultLeaf, diffBlockKinds,
-  findParentSplit, getNodeById, hasDuplicateIds, removeBlock, removeChildFromSplit, replaceNode,
+  findParentSplit, getNodeById, hasDuplicateIds, newSectionLeafId, removeBlock, removeChildFromSplit, replaceNode,
   rootExceedsMaxDepth, setChildSize, treeDepth, updateBlockInLeaf,
 } from '@/lib/presentations/sections'
 import type { BlockKind, SectionLeaf, SectionNode } from '@/lib/presentations/types'
@@ -196,6 +196,23 @@ describe('addSection', () => {
       const first = root.children[0].node
       expect('blocks' in first && first.blocks).toEqual(configured.blocks)
     }
+  })
+
+  it('newSectionLeafId predicts the blank leaf addSection creates for a single-leaf root', () => {
+    const configured: SectionLeaf = {
+      id: 'section-1',
+      blocks: [{ id: 'section-1', kind: 'bullets', required: true }],
+    }
+    expect(newSectionLeafId(configured)).toBe('section-1-1')
+    const root = addSection(configured)
+    expect(collectLeaves(root).has(newSectionLeafId(configured))).toBe(true)
+  })
+
+  it('newSectionLeafId predicts the new child appended to an existing split', () => {
+    const split = applySplit(leaf('section-1'), 'section-1', 'column', [50, 50])
+    expect(newSectionLeafId(split)).toBe('section-1-2')
+    const withThird = addSection(split)
+    expect(collectLeaves(withThird).has(newSectionLeafId(split))).toBe(true)
   })
 
   it('appends a new section to an existing split, redistributing all children equally', () => {

@@ -12,8 +12,8 @@ import StylePanel from '@/components/presentations/StylePanel'
 import SectionTreeEditor from '@/components/presentations/SectionTreeEditor'
 import ComponentPalette from '@/components/presentations/ComponentPalette'
 import {
-  addBlock, addSection, applySplit, collectLeaves, defaultLeaf, findParentSplit, getNodeById, removeBlock,
-  removeChildFromSplit, setChildSize, updateBlockInLeaf,
+  addBlock, addSection, applySplit, collectLeaves, defaultLeaf, findParentSplit, getNodeById, newSectionLeafId,
+  removeBlock, removeChildFromSplit, setChildSize, updateBlockInLeaf,
 } from '@/lib/presentations/sections'
 import { isContentComplete } from '@/lib/presentations/validate'
 import {
@@ -322,11 +322,31 @@ export default function PresentationsAdminPage() {
     setSelectedBlockId(blockId)
   }
   function onPageSplit(pi: number, leafId: string, direction: SplitDirection, sizes: number[]) {
-    updatePageRoot(pi, (root) => applySplit(root, leafId, direction, sizes))
-    selectPageLeaf(pi, `${leafId}-0`, null)
+    // applySplit's first child keeps the original leaf's blocks but under a new id (`${leafId}-0`)
+    // — follow this leaf's content over to that id too, or it becomes unreachable in `leaves`.
+    const newLeafId = `${leafId}-0`
+    setPages((prev) => prev.map((p, i) => {
+      if (i !== pi || !p.root) return p
+      const newRoot = applySplit(p.root, leafId, direction, sizes)
+      if (!p.leaves[leafId]) return { ...p, root: newRoot }
+      const { [leafId]: movedContent, ...restLeaves } = p.leaves
+      return { ...p, root: newRoot, leaves: { ...restLeaves, [newLeafId]: movedContent } }
+    }))
+    selectPageLeaf(pi, newLeafId, null)
   }
   function onPageAddSection(pi: number) {
-    updatePageRoot(pi, addSection)
+    // addSection only renames an id when the root is still a single leaf (it splits that leaf into
+    // two, keeping the original content on `${root.id}-0`) — adding to an existing split renames
+    // nothing. Follow the content over in the single-leaf case, same as onPageSplit above.
+    setPages((prev) => prev.map((p, i) => {
+      if (i !== pi || !p.root) return p
+      const wasLeaf = isSectionLeaf(p.root)
+      const oldLeafId = p.root.id
+      const newRoot = addSection(p.root)
+      if (!wasLeaf || !p.leaves[oldLeafId]) return { ...p, root: newRoot }
+      const { [oldLeafId]: movedContent, ...restLeaves } = p.leaves
+      return { ...p, root: newRoot, leaves: { ...restLeaves, [`${oldLeafId}-0`]: movedContent } }
+    }))
     selectPageLeaf(pi, null, null)
   }
   function onPageRemoveSection(pi: number, parentSplitId: string, leafId: string) {
@@ -361,12 +381,9 @@ export default function PresentationsAdminPage() {
   function onPageDropNewSection(pi: number, kind: BlockKind) {
     setPages((prev) => prev.map((p, i) => {
       if (i !== pi || !p.root) return p
-      const before = collectLeaves(p.root)
+      const newLeafId = newSectionLeafId(p.root)
       const afterRoot = addSection(p.root)
-      const afterLeaves = collectLeaves(afterRoot)
-      const newLeafId = [...afterLeaves.keys()].find((id) => !before.has(id))
-      if (!newLeafId) return { ...p, root: afterRoot }
-      const blockId = afterLeaves.get(newLeafId)!.blocks[0].id
+      const blockId = collectLeaves(afterRoot).get(newLeafId)!.blocks[0].id
       selectPageLeaf(pi, newLeafId, null)
       return { ...p, root: updateBlockInLeaf(afterRoot, newLeafId, blockId, { kind }) }
     }))

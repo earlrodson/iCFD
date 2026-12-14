@@ -199,6 +199,15 @@ export function addSection(root: SectionNode): SectionNode {
   return { ...root, children: redistributeToFillSpace(children) }
 }
 
+// The id addSection() gives the blank leaf it creates — computed up front (rather than diffing
+// collectLeaves() before/after) so callers that need to immediately target the new leaf (e.g. to
+// set its block kind right after dropping a new component) get the right one. When root is still
+// a single leaf, splitLeaf keeps the *original* content on child index 0, so the new blank leaf is
+// index 1, not whichever id a before/after diff happens to turn up first.
+export function newSectionLeafId(root: SectionNode): string {
+  return isSectionLeaf(root) ? `${root.id}-1` : `${root.id}-${root.children.length}`
+}
+
 // Appends a new component (block) to an existing section, stacked below its current blocks —
 // "a + icon inside the section" in the template editor. Scoped to text/image for new additions
 // (ADDABLE_BLOCK_KINDS in types.ts), though any BlockKind is accepted here since bullets/quote
